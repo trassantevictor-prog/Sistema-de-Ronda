@@ -1,0 +1,265 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { GRUPOS, HISTORY_LIMIT, TIMER_DURATION_MS } from "../constants";
+import { CLIENTES_EXEMPLO } from "../data/clientesExemplo";
+import { createClient } from "../utils/clientFactory";
+import { isExpired, mesmoPeriodo, passagensNoCiclo, regraDoCliente } from "../utils/clientRules";
+import { createId } from "../utils/createId";
+import { supabase } from "../utils/supabaseClient";
+import { useLocalStorage } from "./useLocalStorage";
+
+// O que: campos que "param" o cronômetro de um cliente. Conceito: objeto reaproveitado. Por quê: concluir, reabrir e abater usam o mesmo reset.
+const TIMER_OFF = { timerEnd: null, alertSent: false };
+
+// O que: separa os campos de controle do cliente (status, cronômetro, chegada...).
+// Por quê: no Supabase isso vive na coluna "dados" (jsonb) da tabela locais; nome e endereço viram colunas próprias.
+// IMPORTANTE: toda alteração de cliente grava este objeto INTEIRO na coluna "dados". Campo que não estiver aqui é apagado do banco.
+const toDados = (client) => ({
+  grupo: client.grupo ?? null,
+  plano: client.plano ?? null,
+  metaSemanal: client.metaSemanal ?? null,
+  st: client.st ?? null,
+  bairro: client.bairro ?? "",
+  turno: client.turno ?? null,
+  notes: client.notes ?? "",
+  requiredEvidence: client.requiredEvidence ?? [],
+  frequencia: client.frequencia ?? 1,
+  videos: client.videos ?? [],
+  status: client.status,
+  timerEnd: client.timerEnd,
+  alertSent: client.alertSent,
+  arrival: client.arrival,
+  abatidoPor: client.abatidoPor,
+});
+
+// O que: posição do grupo na lista GRUPOS (N1 = 0 ... S3 = 7); sem grupo vai para o fim.
+// Por quê: o banco devolve os locais em ordem de id; a tela mostra N1 primeiro, depois N2, N3, N4, C1, C2, C3 e S3.
+const posicaoDoGrupo = (client) => {
+  const i = GRUPOS.indexOf(client.grupo);
+  return i === -1 ? GRUPOS.length : i;
+};
+
+// O que: converte uma linha da tabela "locais" no objeto de cliente que a tela espera.
+const toClient = (row) => ({
+  id: row.id,
+  name: row.nome,
+  address: row.endereco || row.nome,
+  notes: "",
+  requiredEvidence: [],
+  frequencia: 1,
+  videos: [],
+  grupo: null,
+  plano: null,
+  metaSemanal: null,
+  st: null,
+  bairro: "",
+  turno: null,
+  status: "pending",
+  timerEnd: null,
+  alertSent: false,
+  arrival: null,
+  abatidoPor: null,
+  ...(row.dados ?? {}),
+});
+
+// O que: Hook com TODA a lógica do roteiro, agora sincronizada com o Supabase.
+// Conceito: Custom Hook. Por quê: os componentes só desenham a tela; as regras ficam aqui.
+export function useRonda(now, notify, user) {
+  // O que: clientes e visitas vindos do banco. Por quê: com RLS, cada usuário só recebe os próprios dados.
+  const [clients, setClients] = useState([]);
+  const [visitas, setVisitas] = useState([]);
+  const [loading, setLoading] = useState(true);
+  // O que: histórico continua no navegador (é efêmero, não precisa de banco).
+  const [history, setHistory] = useLocalStorage("ronda_history", []);
+  // O que: espelho da lista para o sync ler o objeto completo. Por quê: o estado atualiza async; a referência é imediata.
+  const clientsRef = useRef([]);
+  useEffect(() => { clientsRef.current = clients; }, [clients]);
+
+  // O que: registra um evento no início do histórico, mantendo só os mais recentes.
+  const addHistory = useCallback(
+    (message, type = "info") => {
+      const event = { id: createId(), message, type, at: Date.now() };
+      setHistory((current) => [event, ...current].slice(0, HISTORY_LIMIT));
+    },
+    [setHistory],
+  );
+
+  // O que: carrega locais e visitas do Supabase quando o usuário entra (e limpa quando sai).
+  // Conceito: useEffect com cleanup. Por quê: evita atualizar estado de tela que foi desmontada.
+  useEffect(() => {
+    if (!user) {
+      setClients([]);
+      setVisitas([]);
+      setLoading(false);
+      return;
+    }
+    let ativo = true;
+    setLoading(true);
+    (async () => {
+      const { data: locais, error } = await supabase.from("locais").select("*").order("id");
+      if (!ativo) return;
+      if (error) {
+        notify("Erro ao carregar o roteiro do banco.", "alert");
+        setLoading(false);
+        return;
+      }
+      const lista = locais ?? [];
+      // O que: .sort é estável: dentro de cada grupo continua a ordem do banco.
+      setClients(lista.map(toClient).sort((a, b) => posicaoDoGrupo(a) - posicaoDoGrupo(b)));
+      const { data: visitasRows } = await supabase.from("visitas").select("local_id, visitado_em").order("visitado_em");
+      if (!ativo) return;
+      setVisitas(visitasRows ?? []);
+      setLoading(false);
+    })();
+    return () => {
+      ativo = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id]);
+
+  // O que: altera campos de UM cliente na tela E no banco.
+  // Conceito: imutabilidade (.map + spread) + sync assíncrono. Por quê: a tela responde na hora; o banco confirma em seguida.
+  const updateClient = (id, changes) => {
+    setClients((current) => current.map((client) => (client.id === id ? { ...client, ...changes } : client)));
+    const anterior = clientsRef.current.find((client) => client.id === id);
+    const atualizado = anterior ? { ...anterior, ...changes } : null;
+    if (atualizado) {
+      supabase
+        .from("locais")
+        .update({ dados: toDados(atualizado) })
+        .eq("id", id)
+        .then(({ error }) => {
+          if (error) notify("Falha ao salvar no banco. Os dados ficam neste aparelho até sincronizar.", "alert");
+        });
+    }
+  };
+
+  // O que: vigia os cronômetros e avisa quando o tempo de 1h30 acaba.
+  useEffect(() => {
+    const expired = clients.filter((client) => isExpired(client, now) && !client.alertSent);
+    if (expired.length === 0) return;
+    setClients((current) =>
+      current.map((client) => (expired.some((item) => item.id === client.id) ? { ...client, alertSent: true } : client)),
+    );
+    expired.forEach((client) => {
+      addHistory(`Tempo esgotado para ${client.name}.`, "alert");
+      notify(`Tempo esgotado: ${client.name}.`, "alert", `Atenção. O tempo de uma hora e trinta minutos terminou para ${client.name}.`);
+    });
+  }, [clients, now, setClients, addHistory, notify]);
+
+  // O que: cadastra um cliente novo no fim do roteiro, direto no banco.
+  const addClient = async (data) => {
+    const novo = createClient(data);
+    const { data: inserido, error } = await supabase
+      .from("locais")
+      .insert({ nome: novo.name, endereco: novo.address, dados: toDados(novo) })
+      .select()
+      .single();
+    if (error || !inserido) {
+      notify("Cliente não salvo no banco. Tente novamente.", "alert");
+      return;
+    }
+    setClients((current) => [...current, toClient(inserido)]);
+    addHistory(`Cliente ${novo.name} cadastrado.`);
+    notify(`Cliente ${novo.name} cadastrado.`, "success", `Cliente ${novo.name} cadastrado no roteiro.`);
+  };
+
+  // O que: carrega os clientes de exemplo (dados fictícios de src/data/clientesExemplo.js) em UMA só inserção no banco.
+  // Conceito: função assíncrona + insert em lote (array). Por quê: quem acabou de criar a conta vê o painel funcionando sem digitar nada; uma ida ao banco é mais rápida que dezesseis.
+  const addExampleClients = async () => {
+    const novos = CLIENTES_EXEMPLO.map(createClient);
+    const linhas = novos.map((novo) => ({ nome: novo.name, endereco: novo.address, dados: toDados(novo) }));
+    const { data: inseridos, error } = await supabase.from("locais").insert(linhas).select();
+    if (error || !inseridos) {
+      notify("Não foi possível carregar os clientes de exemplo. Tente novamente.", "alert");
+      return;
+    }
+    // O que: junta com os que já existem e mantém a ordem por grupo (N1 primeiro...). Conceito: imutabilidade (novo array) + .sort estável.
+    setClients((current) => [...current, ...inseridos.map(toClient)].sort((a, b) => posicaoDoGrupo(a) - posicaoDoGrupo(b)));
+    addHistory(`${inseridos.length} clientes de exemplo carregados.`);
+    notify(`${inseridos.length} clientes de exemplo carregados.`, "success", "Clientes de exemplo carregados.");
+  };
+
+  // O que: remove um cliente e as visitas dele.
+  const deleteClient = (client) => {
+    setClients((current) => current.filter((item) => item.id !== client.id));
+    setVisitas((current) => current.filter((visita) => visita.local_id !== client.id));
+    // O que: o .then() é o que dispara a consulta (sem ele o Supabase não envia nada). Por quê: antes as visitas do cliente excluído ficavam no banco.
+    supabase.from("visitas").delete().eq("local_id", client.id).then(() => {});
+    supabase.from("locais").delete().eq("id", client.id).then(({ error }) => {
+      if (error) notify("Falha ao excluir no banco.", "alert");
+    });
+    addHistory(`Cliente ${client.name} excluído.`);
+  };
+
+  // O que: registra a chegada, inicia o cronômetro de 1h30 E grava a visita na tabela "visitas".
+  // Nos locais com checklist (ex.: um prédio com várias câmeras a conferir), guarda também quais vídeos foram confirmados nesta passagem.
+  const registerArrival = (client, method, fileName, videos = []) => {
+    const at = Date.now();
+    // O que: regra do plano (ex.: VIP 3 = 3 por ronda; MASTER = 2 por semana). Por quê: define o tamanho do ciclo e o período da contagem.
+    const { visitas: frequencia, periodo } = regraDoCliente(client);
+    // O que: conta as visitas do PERÍODO (ronda ou semana) e descobre o número desta passagem DENTRO DO CICLO.
+    // Por quê: depois da última, a contagem recomeça em 1; nunca mais aparece "passagem 8 de 4".
+    const visitasNoPeriodo = visitas.filter((visita) => visita.local_id === client.id && mesmoPeriodo(visita.visitado_em, at, periodo)).length;
+    const passagem = passagensNoCiclo(visitasNoPeriodo, frequencia) + 1;
+    // O que: a última passagem do ciclo (ex.: 4 de 4) fecha o ciclo. Locais de 1x não entram aqui (frequencia = 1).
+    // Por quê: confirmar a 4ª passagem já encerra o local, sem esperar o cronômetro nem apertar "Concluir".
+    const fechaCiclo = frequencia > 1 && passagem === frequencia;
+    updateClient(client.id, {
+      // O que: última passagem → "done" sem cronômetro; as demais → "active" com o cronômetro de 1h30.
+      ...(fechaCiclo ? { status: "done", ...TIMER_OFF } : { status: "active", timerEnd: at + TIMER_DURATION_MS, alertSent: false }),
+      arrival: { method, at, fileName: fileName || null, videos },
+    });
+    const visitadoEm = new Date(at).toISOString();
+    // O que: soma a visita na tela ANTES de o banco responder. Por quê: o contador e o card ficam certos na hora, sem piscar "3 de 4".
+    setVisitas((current) => [...current, { local_id: client.id, visitado_em: visitadoEm }]);
+    supabase
+      .from("visitas")
+      .insert({ local_id: client.id, visitado_em: visitadoEm, observacao: method })
+      .then(({ error }) => {
+        if (error) notify("Visita registrada só neste aparelho (falha no banco).", "alert");
+      });
+    const detalhe = frequencia > 1 ? ` (passagem ${passagem} de ${frequencia})` : "";
+    addHistory(`Chegada registrada em ${client.name} por ${method}${detalhe}.${fechaCiclo ? " Ciclo completo: local encerrado." : ""}`);
+    // O que: mensagem (tela) e fala (voz) mudam quando a passagem fecha o ciclo.
+    const mensagem = fechaCiclo
+      ? `Passagem ${passagem} de ${frequencia} confirmada: ${client.name} encerrado. Nova contagem de ${frequencia}x.`
+      : `Chegada registrada: ${client.name}${detalhe}. Cronômetro de 1h30 iniciado.`;
+    const fala = fechaCiclo
+      ? `Passagem ${passagem} de ${frequencia} confirmada em ${client.name}. Local encerrado. A contagem recomeça.`
+      : `Chegada registrada em ${client.name}. Cronômetro de uma hora e trinta minutos iniciado.`;
+    notify(mensagem, "success", fala);
+  };
+
+  // O que: encerra ESTA passagem e para o cronômetro. Por quê: em locais de 4x, concluir uma passagem não fecha o ciclo do dia.
+  const finishClient = (client) => {
+    updateClient(client.id, { status: "done", ...TIMER_OFF });
+    addHistory(`Atendimento concluído em ${client.name}.`, "success");
+    notify(`Atendimento concluído: ${client.name}.`, "success", `Atendimento concluído em ${client.name}.`);
+  };
+
+  // O que: reabre um cliente concluído, limpando chegada e abatimento. Por quê: prepara a PRÓXIMA passagem ou corrige erro.
+  const reopenClient = (client) => {
+    updateClient(client.id, { status: "pending", ...TIMER_OFF, arrival: null, abatidoPor: null });
+    addHistory(`Roteiro reaberto para ${client.name}.`);
+    notify(`Roteiro reaberto para ${client.name}.`, "info");
+  };
+
+  // O que: marca o cliente como atendido por um colega ("abatido").
+  const finishByColleague = (client, colleague) => {
+    updateClient(client.id, { status: "done", ...TIMER_OFF, abatidoPor: colleague });
+    addHistory(`${client.name} foi abatido por ${colleague}.`, "success");
+    notify(`${client.name} foi abatido pelo colega ${colleague}.`, "success", `Atenção. O cliente ${client.name} foi abatido pelo colega ${colleague}.`);
+  };
+
+  // O que: apaga todo o histórico (só do navegador).
+  const clearHistory = () => setHistory([]);
+
+  // O que: conta as visitas do PERÍODO do cliente (ronda atual ou semana atual, conforme o plano). Por quê: VIP zera a cada ronda; MASTER zera a cada semana.
+  const visitCountFor = (client) => {
+    const { periodo } = regraDoCliente(client);
+    return visitas.filter((visita) => visita.local_id === client.id && mesmoPeriodo(visita.visitado_em, now, periodo)).length;
+  };
+
+  // O que: entrega dados e ações para o App.
+  return { clients, history, loading, visitCountFor, addHistory, addClient, addExampleClients, deleteClient, registerArrival, finishClient, reopenClient, finishByColleague, clearHistory };
+}

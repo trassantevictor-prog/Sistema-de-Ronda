@@ -1,0 +1,22 @@
+<!doctype html>
+<!-- O que: declara que este é um documento HTML5. Conceito: HTML puro. Por quê: o navegador sabe como interpretar a página. -->
+<html lang="pt-BR">
+  <head>
+    <!-- O que: define a codificação de caracteres. Por quê: acentos (ã, ç, é) aparecem corretamente. -->
+    <meta charset="UTF-8" />
+    <!-- O que: faz a página se ajustar à largura do celular. Por quê: o painel é usado no telefone durante a ronda. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- O que: cor da barra do navegador no celular. Por quê: combina com o tema escuro do painel. -->
+    <meta name="theme-color" content="#090d16" />
+    <!-- O que: título da aba. Por quê: identifica o sistema entre as abas abertas. -->
+    <title>Sistema de Ronda</title>
+  </head>
+  <body>
+    <!-- O que: única div da página, vazia. Conceito: ponto de montagem ("root") do React. -->
+    <!-- Por quê: o React desenha todo o painel aqui dentro (Single Page Application); o HTML não precisa de mais nada. -->
+    <div id="root"></div>
+    <!-- O que: carrega o ponto de entrada do JavaScript. Conceito: ES Modules (type="module"). -->
+    <!-- Por quê: o Vite entrega o main.jsx já compilado e mantém a recarga automática funcionando. -->
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>
