@@ -34,6 +34,9 @@ import { useShift } from "./hooks/useShift";
 import { matchesFilter, matchesGrupo, matchesSearch } from "./utils/clientRules";
 import { aplicarEstrategia, labelDoGrupo, nomeDaEstrategia, resumoDaEstrategia } from "./utils/estrategia";
 import { openDirections, toFullAddress, toOrigin } from "./utils/maps";
+// O que: fundo de radar (versão calma) e escudo da marca, os mesmos da tela de login. Conceito: componentes de apresentação reaproveitados.
+import FundoRadar from "./components/FundoRadar";
+import EscudoRadar from "./components/EscudoRadar";
 
 // O que: componente raiz — monta o painel inteiro.
 // Conceito: componente de função que devolve JSX; ele "compõe" os Hooks e os filhos. Por quê: é o único lugar que conhece todas as peças do sistema.
@@ -164,9 +167,13 @@ export default function App() {
   return (
     // O que: <></> é um Fragmento — agrupa elementos sem criar uma <div> extra. Conceito: JSX precisa de um único elemento raiz.
     <>
+      {/* O que: fundo parado atrás do painel (calmo = sem varredura animada). Por quê: dá identidade visual sem distrair nem gastar bateria. */}
+      <FundoRadar calmo />
       <header className="topbar">
         <div className="container topbar__content">
-          <span className="topbar__icon">🛡️</span>
+          <span className="topbar__icon">
+            <EscudoRadar />
+          </span>
           <div>
             <h1>SISTEMA DE RONDA</h1>
             <p className="muted">Painel operacional • conectado ao Supabase</p>

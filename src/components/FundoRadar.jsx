@@ -45,11 +45,13 @@ const PONTOS = CLIENTES.map(({ distancia, graus }) => {
 // O que: a rota tracejada passa pelos pontos na ordem em que a varredura os encontra.
 const ROTA = PONTOS.map((ponto) => `${ponto.x},${ponto.y}`).join(" ");
 
-export default function FundoRadar() {
+// O que: a prop "calmo" liga a versão parada do fundo (sem varredura), usada atrás do painel.
+// Conceito: prop booleana que vira uma classe CSS (modificador). Por quê: o mesmo desenho serve às duas telas.
+export default function FundoRadar({ calmo = false }) {
   return (
     // O que: aria-hidden esconde o fundo de leitores de tela; --volta repassa a duração ao CSS.
     // Conceito: variável CSS definida pelo React (style). Por quê: JS e CSS usam o mesmo número.
-    <div className="radar" aria-hidden="true" style={{ "--volta": `${SEGUNDOS_POR_VOLTA}s` }}>
+    <div className={calmo ? "radar radar--calmo" : "radar"} aria-hidden="true" style={{ "--volta": `${SEGUNDOS_POR_VOLTA}s` }}>
       {/* O que: disco com degradê cônico que gira. Por quê: é a "luz" da varredura do radar. */}
       <div className="radar__varredura" />
 

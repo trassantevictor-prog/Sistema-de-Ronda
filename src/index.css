@@ -8,9 +8,9 @@
 /* O que: cores do tema guardadas em variáveis. Por quê: para mudar o visual, altera-se só aqui. */
 :root {
   color-scheme: dark;
-  --bg: #090d16;
-  --panel: #111827;
-  --line: #263244;
+  --bg: #070b14;
+  --panel: #0c1322;
+  --line: #1b2a44;
   --text: #e5e7eb;
   --muted: #94a3b8;
   --accent: #38bdf8;
@@ -56,6 +56,8 @@ select {
 
 /* ---------- Estrutura da página ---------- */
 .container {
+  position: relative;
+  z-index: 1;
   max-width: 1200px;
   margin: 0 auto;
   padding: 24px 16px;
@@ -68,9 +70,44 @@ select {
   position: sticky;
   top: 0;
   z-index: 30;
-  background: rgba(9, 13, 22, 0.92);
-  border-bottom: 1px solid var(--line);
+  background: rgba(6, 10, 20, 0.9);
+  border-bottom: 1px solid rgba(56, 189, 248, 0.2);
   backdrop-filter: blur(12px);
+}
+
+/* Fio de luz na base da barra do topo. */
+.topbar::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(125, 211, 252, 0.7), transparent);
+}
+
+.topbar h1 {
+  font-size: 1.05rem;
+  letter-spacing: 0.16em;
+}
+
+/* Subtítulo com a luz verde de "conectado". */
+.topbar p {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.topbar p::before {
+  content: "";
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  margin-top: 0.4em;
+  border-radius: 50%;
+  background: var(--success);
+  box-shadow: 0 0 8px var(--success);
 }
 
 .topbar__content {
@@ -81,7 +118,13 @@ select {
 }
 
 .topbar__icon {
-  font-size: 1.5rem;
+  display: grid;
+  place-items: center;
+}
+
+.topbar__icon .login__shield {
+  width: 26px;
+  height: 30px;
 }
 
 .topbar__logout {
@@ -96,6 +139,11 @@ select {
   justify-content: space-between;
   align-items: flex-end;
   gap: 12px;
+}
+
+.panel-head h2 {
+  font-size: 1.6rem;
+  letter-spacing: -0.01em;
 }
 
 .list-head {
@@ -116,6 +164,16 @@ select {
   letter-spacing: 0.18em;
   text-transform: uppercase;
   color: var(--accent);
+}
+
+.eyebrow::before {
+  content: "";
+  display: inline-block;
+  width: 14px;
+  height: 1px;
+  margin-right: 8px;
+  vertical-align: middle;
+  background: currentColor;
 }
 
 .eyebrow--success {
@@ -157,28 +215,47 @@ select {
 
 /* ---------- Cartões e botões ---------- */
 .card {
-  background: rgba(17, 24, 39, 0.9);
-  border: 1px solid var(--line);
-  border-radius: 16px;
+  position: relative;
+  background: rgba(8, 13, 25, 0.86);
+  border: 1px solid rgba(56, 189, 248, 0.16);
+  border-radius: 14px;
   padding: 16px;
   display: flex;
   flex-direction: column;
   gap: 12px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+}
+
+/* Fio de luz no topo de todo cartão (o do login tem a sua versão mais forte). */
+.card::after {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 14px;
+  right: 14px;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(125, 211, 252, 0.45), transparent);
 }
 
 .btn {
-  border: 1px solid var(--line);
-  background: var(--panel);
-  color: #e2e8f0;
-  border-radius: 12px;
+  border: 1px solid rgba(56, 189, 248, 0.22);
+  background: rgba(12, 19, 34, 0.9);
+  color: #dbeafe;
+  border-radius: 10px;
   padding: 10px 14px;
   font-size: 0.85rem;
   font-weight: 600;
   cursor: pointer;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s,
+    filter 0.15s;
 }
 
 .btn:hover:not(:disabled) {
   border-color: var(--accent);
+  box-shadow: 0 0 16px rgba(56, 189, 248, 0.18);
 }
 
 .btn:disabled {
@@ -192,17 +269,33 @@ select {
 }
 
 .btn--primary {
-  background: var(--accent);
-  border-color: transparent;
-  color: #020617;
+  background: linear-gradient(180deg, #67d3fb, #38bdf8 55%, #1fa5e3);
+  border-color: rgba(125, 211, 252, 0.6);
+  color: #03111d;
   font-weight: 700;
+  box-shadow: 0 6px 18px rgba(56, 189, 248, 0.22);
+}
+
+.btn--primary:hover:not(:disabled) {
+  filter: brightness(1.1);
+  box-shadow: 0 6px 22px rgba(56, 189, 248, 0.38);
+}
+
+.btn--primary:active:not(:disabled) {
+  transform: translateY(1px);
 }
 
 .btn--success {
-  background: var(--success);
-  border-color: transparent;
-  color: #020617;
+  background: linear-gradient(180deg, #5ee9b5, #34d399 55%, #1fb67f);
+  border-color: rgba(110, 231, 183, 0.55);
+  color: #02150e;
   font-weight: 700;
+  box-shadow: 0 6px 18px rgba(52, 211, 153, 0.2);
+}
+
+.btn--success:hover:not(:disabled) {
+  filter: brightness(1.1);
+  box-shadow: 0 6px 22px rgba(52, 211, 153, 0.35);
 }
 
 .btn--danger {
@@ -242,12 +335,24 @@ select {
 /* ---------- Campos de formulário ---------- */
 input,
 select {
-  background: #020617;
+  background: #030712;
   color: #fff;
-  border: 1px solid var(--line);
-  border-radius: 12px;
+  border: 1px solid rgba(56, 189, 248, 0.2);
+  border-radius: 10px;
   padding: 10px 12px;
   font-size: 0.85rem;
+  accent-color: var(--accent);
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+
+/* Foco visível: borda azul + halo (no lugar do contorno padrão do navegador). */
+input:focus-visible,
+select:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.3);
 }
 
 .field {
@@ -267,11 +372,18 @@ select {
   display: flex;
   align-items: center;
   gap: 8px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
+  border: 1px solid rgba(56, 189, 248, 0.16);
+  background: rgba(3, 7, 18, 0.5);
+  border-radius: 10px;
   padding: 8px 12px;
   font-size: 0.85rem;
   cursor: pointer;
+}
+
+/* Opção marcada ganha borda e fundo azuis (:has olha para dentro do rótulo). */
+.toggle:has(input:checked) {
+  border-color: rgba(56, 189, 248, 0.5);
+  background: rgba(56, 189, 248, 0.08);
 }
 
 /* ---------- Indicadores (estatísticas e plantão) ---------- */
@@ -289,9 +401,49 @@ select {
   font-variant-numeric: tabular-nums;
 }
 
+.stat {
+  padding-left: 20px;
+}
+
+/* Barra de cor à esquerda do indicador (azul por padrão; muda conforme o tom do número). */
+.stat::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 12px;
+  bottom: 12px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--accent);
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.6);
+}
+
+.stat:has(.stat__value--warning)::before {
+  background: var(--warning);
+  box-shadow: 0 0 10px rgba(252, 211, 77, 0.6);
+}
+
+.stat:has(.stat__value--success)::before {
+  background: var(--success);
+  box-shadow: 0 0 10px rgba(52, 211, 153, 0.6);
+}
+
+.stat:has(.stat__value--danger)::before {
+  background: var(--danger);
+  box-shadow: 0 0 10px rgba(253, 164, 175, 0.6);
+}
+
+/* Número grande com brilho da própria cor. */
+.stat__value {
+  font-size: 2.1rem;
+  line-height: 1.1;
+  text-shadow: 0 0 18px rgba(125, 211, 252, 0.35);
+}
+
 .metric {
-  background: rgba(2, 6, 23, 0.7);
-  border-radius: 12px;
+  background: rgba(3, 7, 18, 0.7);
+  border: 1px solid rgba(56, 189, 248, 0.1);
+  border-radius: 10px;
   padding: 12px;
 }
 
@@ -313,6 +465,35 @@ select {
   color: var(--danger);
 }
 
+.stat__value--warning {
+  text-shadow: 0 0 18px rgba(252, 211, 77, 0.4);
+}
+
+.stat__value--success {
+  text-shadow: 0 0 18px rgba(52, 211, 153, 0.4);
+}
+
+.stat__value--danger {
+  text-shadow: 0 0 18px rgba(253, 164, 175, 0.4);
+}
+
+/* ---------- Sanfonas: seta em um pequeno botão azul ---------- */
+.accordion__header > [aria-hidden="true"] {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  border-radius: 8px;
+  color: var(--accent);
+  font-size: 0.6rem;
+}
+
+.accordion__header:hover > [aria-hidden="true"] {
+  border-color: var(--accent);
+}
+
 /* ---------- Rotas ---------- */
 .route__block {
   border-top: 1px solid var(--line);
@@ -330,8 +511,10 @@ select {
 
 .nearby {
   border: 1px solid rgba(56, 189, 248, 0.25);
+  border-left: 3px solid var(--accent);
   background: rgba(56, 189, 248, 0.05);
-  border-radius: 12px;
+  box-shadow: 0 0 22px rgba(56, 189, 248, 0.08);
+  border-radius: 10px;
   padding: 12px;
   font-size: 0.85rem;
   display: flex;
@@ -354,7 +537,32 @@ select {
   gap: 16px;
 }
 
-.client-card--expired {
+/* Faixa de cor na lateral do card conforme o status (pendente, em atendimento, concluído). */
+.client-card {
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+
+.client-card:hover {
+  border-color: rgba(56, 189, 248, 0.4);
+}
+
+.client-card:has(.badge--pending) {
+  border-left: 3px solid rgba(252, 211, 77, 0.75);
+}
+
+.client-card:has(.badge--active) {
+  border-left: 3px solid var(--accent);
+  box-shadow: 0 0 22px rgba(56, 189, 248, 0.12);
+}
+
+.client-card:has(.badge--done) {
+  border-left: 3px solid rgba(52, 211, 153, 0.75);
+}
+
+/* Tempo esgotado: borda vermelha, por cima da cor do status. */
+.client-card.client-card--expired {
   border-color: rgba(251, 113, 133, 0.55);
 }
 
@@ -395,6 +603,7 @@ select {
   padding: 4px 10px;
   font-size: 0.65rem;
   font-weight: 700;
+  letter-spacing: 0.04em;
   white-space: nowrap;
 }
 
@@ -417,8 +626,9 @@ select {
 }
 
 .timer-box {
-  background: rgba(2, 6, 23, 0.7);
-  border-radius: 12px;
+  background: rgba(3, 7, 18, 0.7);
+  border: 1px solid rgba(56, 189, 248, 0.1);
+  border-radius: 10px;
   padding: 12px;
 }
 
@@ -479,7 +689,7 @@ select {
   align-items: center;
   justify-content: center;
   padding: 16px;
-  background: rgba(0, 0, 0, 0.7);
+  background: rgba(2, 5, 12, 0.78);
 }
 
 .modal {
@@ -487,6 +697,10 @@ select {
   max-width: 440px;
   max-height: 90vh;
   overflow-y: auto;
+  border-color: rgba(56, 189, 248, 0.3);
+  box-shadow:
+    0 24px 70px rgba(0, 0, 0, 0.6),
+    0 0 40px rgba(56, 189, 248, 0.08);
 }
 
 .modal__header {
@@ -540,8 +754,9 @@ select {
 
 .toast {
   border: 1px solid rgba(56, 189, 248, 0.3);
+  border-left: 3px solid var(--accent);
   background: var(--panel);
-  border-radius: 12px;
+  border-radius: 10px;
   padding: 12px;
   font-size: 0.85rem;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
@@ -550,16 +765,19 @@ select {
 
 .toast--success {
   border-color: rgba(52, 211, 153, 0.4);
+  border-left-color: var(--success);
   background: #052e22;
 }
 
 .toast--alert {
   border-color: rgba(251, 113, 133, 0.5);
+  border-left-color: #fb7185;
   background: #4c0519;
 }
 
 .toast--error {
   border-color: rgba(252, 211, 77, 0.4);
+  border-left-color: var(--warning);
   background: #422006;
 }
 
@@ -578,14 +796,16 @@ select {
 /* ---------- Disparos de alarme ---------- */
 /* Cada nível de urgência tem a sua cor: prioridade 1 (amarelo), prioridade 2 (laranja), gravíssima (vermelho). */
 .btn--alarm {
-  background: #e11d48;
-  border-color: transparent;
+  background: linear-gradient(180deg, #fb4f74, #e11d48 55%, #be123c);
+  border-color: rgba(251, 113, 133, 0.6);
   color: #fff;
   font-weight: 700;
+  box-shadow: 0 6px 20px rgba(225, 29, 72, 0.32);
 }
 
 .btn--alarm:hover:not(:disabled) {
-  background: #be123c;
+  filter: brightness(1.1);
+  box-shadow: 0 6px 24px rgba(225, 29, 72, 0.5);
 }
 
 .btn--light {
@@ -609,14 +829,17 @@ select {
 
 .disparo {
   border-left: 4px solid var(--warning);
+  box-shadow: 0 0 24px rgba(252, 211, 77, 0.08);
 }
 
 .disparo--p2 {
   border-left-color: #fb923c;
+  box-shadow: 0 0 24px rgba(251, 146, 60, 0.12);
 }
 
 .disparo--gravissima {
   border-left-color: #ef4444;
+  box-shadow: 0 0 28px rgba(239, 68, 68, 0.2);
 }
 
 .disparo__header {
@@ -703,11 +926,16 @@ select {
 }
 
 .disparo-alert__box {
+  position: relative;
   width: 100%;
   max-width: 480px;
   display: flex;
   flex-direction: column;
   gap: 12px;
+  padding: 24px 20px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 14px;
+  background: rgba(69, 10, 10, 0.55);
   text-align: center;
   color: #fff;
 }
@@ -929,8 +1157,10 @@ select {
 }
 
 /* Colchetes de mira: 8 traços finos (2 por canto) desenhados com degradês de uma cor só.
-   Na entrada, eles "fecham" sobre o cartão — o único movimento de abertura da tela. */
-.login__card::before {
+   Na entrada, eles "fecham" sobre o cartão — o único movimento de abertura da tela.
+   Usados também na caixa do alerta de disparo (em branco). */
+.login__card::before,
+.disparo-alert__box::before {
   content: "";
   position: absolute;
   inset: -7px;
@@ -948,6 +1178,11 @@ select {
     linear-gradient(var(--cor), var(--cor)) bottom right / var(--tam) var(--esp) no-repeat,
     linear-gradient(var(--cor), var(--cor)) bottom right / var(--esp) var(--tam) no-repeat;
   animation: login-mira 650ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+/* No alerta vermelho a mira é branca. */
+.disparo-alert__box::before {
+  --cor: #fff;
 }
 
 @keyframes login-mira {
@@ -975,18 +1210,6 @@ select {
 
 .login__card input {
   width: 100%;
-  background: #030712;
-  border-color: rgba(56, 189, 248, 0.2);
-  transition:
-    border-color 0.15s,
-    box-shadow 0.15s;
-}
-
-/* Foco visível: borda azul + halo (substitui o contorno padrão só nestes campos). */
-.login__card input:focus-visible {
-  outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.3);
 }
 
 .login__card .btn {
@@ -996,22 +1219,6 @@ select {
 .login__card .btn--primary {
   padding: 12px 14px;
   font-size: 0.95rem;
-  background: linear-gradient(180deg, #67d3fb, #38bdf8 55%, #1fa5e3);
-  border: 1px solid rgba(125, 211, 252, 0.6);
-  box-shadow:
-    0 0 0 1px rgba(56, 189, 248, 0.2),
-    0 8px 24px rgba(56, 189, 248, 0.28);
-  transition:
-    filter 0.15s,
-    transform 0.05s;
-}
-
-.login__card .btn--primary:hover:not(:disabled) {
-  filter: brightness(1.1);
-}
-
-.login__card .btn--primary:active:not(:disabled) {
-  transform: translateY(1px);
 }
 
 .login__card .link-button {
@@ -1020,6 +1227,30 @@ select {
 
 .login__card .link-button:hover {
   color: var(--accent);
+}
+
+/* Radar "calmo" (atrás do painel): sem varredura e sem animação, só anéis e pontos discretos.
+   O painel tem muito texto e roda no celular durante a ronda: aqui o fundo não pode distrair nem gastar bateria. */
+.radar--calmo .radar__varredura,
+.radar--calmo .radar__onda {
+  display: none;
+}
+
+.radar--calmo .radar__ponto {
+  animation: none;
+  opacity: 0.35;
+}
+
+.radar--calmo .radar__anel {
+  stroke: rgba(56, 189, 248, 0.08);
+}
+
+.radar--calmo .radar__eixo {
+  stroke: rgba(56, 189, 248, 0.05);
+}
+
+.radar--calmo .radar__rota {
+  stroke: rgba(252, 211, 77, 0.12);
 }
 
 /* Quem prefere menos movimento: radar parado (varredura fixa, clientes visíveis, sem ondas e sem mira animada). */
@@ -1343,8 +1574,8 @@ select {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  border-top: 1px solid var(--line);
-  padding-top: 8px;
+  border-top: 1px solid rgba(56, 189, 248, 0.14);
+  padding-top: 10px;
 }
 
 .bairro__titulo {
@@ -1356,7 +1587,7 @@ select {
 
 .bairro__lista {
   margin: 0;
-  padding-left: 20px;
+  padding-left: 0;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -1366,6 +1597,10 @@ select {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  padding: 10px 12px;
+  background: rgba(3, 7, 18, 0.55);
+  border: 1px solid rgba(56, 189, 248, 0.1);
+  border-radius: 10px;
 }
 
 .bairro__endereco {
@@ -1385,11 +1620,17 @@ select {
   flex-direction: column;
   gap: 6px;
   padding: 10px 12px;
-  border: 1px solid rgba(148, 163, 184, 0.35);
-  border-radius: 12px;
-  background: rgba(148, 163, 184, 0.08);
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  border-radius: 10px;
+  background: rgba(56, 189, 248, 0.05);
   font-size: 0.85rem;
   text-align: left;
+}
+
+/* Dentro do alerta vermelho a caixa continua neutra (branca translúcida), sem tom azul. */
+.disparo-alert__box .perto {
+  border-color: rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.08);
 }
 
 .perto__lista {
