@@ -4,6 +4,8 @@
 import { useState } from "react";
 import Login from "./Login";
 import SignUpForm from "./SignUpForm";
+// O que: fundo animado de radar, compartilhado pelas duas telas. Conceito: componente de apresentação.
+import FundoRadar from "./FundoRadar";
 
 export default function AuthScreen({ onAuth }) {
   // O que: qual tela está aberta ("signin" = entrar, "signup" = criar conta).
@@ -20,8 +22,16 @@ export default function AuthScreen({ onAuth }) {
 
   // O que: renderização condicional — uma tela por vez.
   // Conceito: cada tela recebe só as props de que precisa (dados descem; eventos sobem).
-  if (mode === "signup") {
-    return <SignUpForm onSignUp={handleSignUp} onGoToSignIn={() => setMode("signin")} />;
-  }
-  return <Login onAuth={onAuth} onGoToSignUp={() => setMode("signup")} />;
+  // O que: o fundo fica FORA da condicional e vem antes da tela. Conceito: fragmento (<>...</>) agrupa
+  // sem criar uma div extra. Por quê: o radar continua girando sem reiniciar ao trocar entre entrar e cadastrar.
+  return (
+    <>
+      <FundoRadar />
+      {mode === "signup" ? (
+        <SignUpForm onSignUp={handleSignUp} onGoToSignIn={() => setMode("signin")} />
+      ) : (
+        <Login onAuth={onAuth} onGoToSignUp={() => setMode("signup")} />
+      )}
+    </>
+  );
 }

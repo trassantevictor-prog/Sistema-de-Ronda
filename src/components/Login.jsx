@@ -5,6 +5,8 @@ import { useState } from "react";
 // O que: regra pura de e-mail reaproveitada do cadastro (src/utils/passwordRules.js).
 // Conceito: separar regra de tela. Por quê: a MESMA validação nos dois formulários, sem repetir a regra.
 import { isValidEmail } from "../utils/passwordRules";
+// O que: escudo da marca em SVG (substitui o emoji). Conceito: componente reutilizável nas duas telas.
+import EscudoRadar from "./EscudoRadar";
 
 export default function Login({ onAuth, onGoToSignUp }) {
   // ---- Estados dos campos ----
@@ -71,7 +73,7 @@ export default function Login({ onAuth, onGoToSignUp }) {
   return (
     <main className="login">
       <div className="login__brand">
-        <span className="login__shield">🛡️</span>
+        <EscudoRadar />
         <h1>Sistema de Ronda</h1>
         <p className="muted">Entre com sua conta.</p>
       </div>

@@ -6,6 +6,8 @@ import { useState } from "react";
 // O que: regras puras de validação do arquivo src/utils/passwordRules.js. Conceito: separar regra de tela.
 // Por quê: o formulário só EXIBE o resultado; quem decide "o que é válido" fica em um arquivo só.
 import { passwordCriteria, passwordStrength, validateSignUpForm } from "../utils/passwordRules";
+// O que: escudo da marca em SVG (o mesmo do login). Conceito: componente reutilizável.
+import EscudoRadar from "./EscudoRadar";
 
 export default function SignUpForm({ onSignUp, onGoToSignIn }) {
   // ---- Estados dos campos ----
@@ -69,7 +71,7 @@ export default function SignUpForm({ onSignUp, onGoToSignIn }) {
     return (
       <main className="login">
         <div className="login__brand">
-          <span className="login__shield">🛡️</span>
+          <EscudoRadar />
           <h1>Sistema de Ronda</h1>
         </div>
         <div className="card login__card signup__success-box">
@@ -85,7 +87,7 @@ export default function SignUpForm({ onSignUp, onGoToSignIn }) {
   return (
     <main className="login">
       <div className="login__brand">
-        <span className="login__shield">🛡️</span>
+        <EscudoRadar />
         <h1>Sistema de Ronda</h1>
         <p className="muted">Crie sua conta para começar.</p>
       </div>

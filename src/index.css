@@ -750,14 +750,144 @@ select {
   }
 }
 
-/* ---------- Tela de entrada (só posicionamento, sem mudar cores) ---------- */
+/* ---------- Tela de entrada (login e cadastro): visual de radar de ronda ---------- */
+
+/* Fundo fixo atrás da tela: não rola, não recebe clique e fica sempre atrás do conteúdo. */
+.radar {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  /* Brilho azul suave no centro: o foco fica no formulário. */
+  background: radial-gradient(ellipse at 50% 42%, rgba(56, 189, 248, 0.12), transparent 62%), var(--bg);
+}
+
+/* Vinheta por cima de tudo: escurece as bordas e apaga a luz da varredura longe do centro (estática, sem custo). */
+.radar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 50%, transparent 28%, rgba(3, 6, 12, 0.86) 108%);
+}
+
+/* Luz da varredura: um disco com degradê cônico que dá uma volta a cada --volta segundos.
+   Só usa transform (barato para o aparelho): nada de blur nem filtro pesado. */
+.radar__varredura {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 260vmin;
+  height: 260vmin;
+  margin: -130vmin 0 0 -130vmin;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    transparent 292deg,
+    rgba(56, 189, 248, 0.05) 312deg,
+    rgba(56, 189, 248, 0.16) 346deg,
+    rgba(125, 211, 252, 0.4) 359.4deg,
+    transparent 360deg
+  );
+  will-change: transform;
+  animation: radar-gira var(--volta, 14s) linear infinite;
+}
+
+@keyframes radar-gira {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* O desenho (anéis, eixos, rota e clientes) ocupa a tela toda; 1 unidade do desenho = 1vmin. */
+.radar__mapa {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+/* non-scaling-stroke mantém as linhas com 1px de espessura em qualquer tamanho de tela. */
+.radar__anel,
+.radar__eixo,
+.radar__rota,
+.radar__onda {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+
+.radar__anel {
+  stroke: rgba(56, 189, 248, 0.13);
+  stroke-width: 1;
+}
+
+.radar__eixo {
+  stroke: rgba(56, 189, 248, 0.08);
+  stroke-width: 1;
+}
+
+.radar__rota {
+  stroke: rgba(252, 211, 77, 0.2);
+  stroke-width: 1;
+  stroke-dasharray: 4 6;
+  stroke-linejoin: round;
+}
+
+/* Cliente no radar: âmbar (mesma cor de "pendente" do painel). Acende quando a varredura passa e
+   vai apagando até a próxima volta; a onda é um anel que se abre a partir do ponto. */
+.radar__ponto {
+  fill: var(--warning);
+  animation: radar-acende var(--volta, 14s) linear infinite;
+}
+
+.radar__onda {
+  stroke: var(--warning);
+  stroke-width: 1;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: radar-onda var(--volta, 14s) linear infinite;
+}
+
+@keyframes radar-acende {
+  0% {
+    opacity: 1;
+  }
+  30% {
+    opacity: 0.32;
+  }
+  100% {
+    opacity: 0.22;
+  }
+}
+
+@keyframes radar-onda {
+  0% {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+  14% {
+    opacity: 0;
+    transform: scale(4.5);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(4.5);
+  }
+}
+
+/* Tela acima do fundo. overflow-x: clip impede que a mira, no início da animação, crie rolagem lateral. */
 .login {
+  position: relative;
+  overflow-x: clip;
+  z-index: 1;
   min-height: 100vh;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 24px;
+  gap: 28px;
   padding: 24px 16px;
 }
 
@@ -770,25 +900,148 @@ select {
 }
 
 .login__brand h1 {
-  font-size: 1.5rem;
+  font-size: 1.75rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: #f1f5f9;
 }
 
+/* Escudo em SVG: a cor do traço vem de "color" e o brilho do drop-shadow (só neste ícone pequeno). */
 .login__shield {
-  font-size: 3rem;
-  line-height: 1;
+  color: var(--accent);
+  filter: drop-shadow(0 0 10px rgba(56, 189, 248, 0.55));
 }
 
+/* Cartão de vidro escuro com borda azul, brilho suave e "colchetes" de mira nos quatro cantos. */
 .login__card {
+  position: relative;
   width: 100%;
   max-width: 400px;
+  padding: 22px 20px;
+  gap: 14px;
+  background: rgba(7, 12, 24, 0.88);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  border-radius: 14px;
+  box-shadow:
+    0 0 0 1px rgba(56, 189, 248, 0.05),
+    0 24px 60px rgba(0, 0, 0, 0.55),
+    0 0 44px rgba(56, 189, 248, 0.08);
+}
+
+/* Colchetes de mira: 8 traços finos (2 por canto) desenhados com degradês de uma cor só.
+   Na entrada, eles "fecham" sobre o cartão — o único movimento de abertura da tela. */
+.login__card::before {
+  content: "";
+  position: absolute;
+  inset: -7px;
+  pointer-events: none;
+  --cor: var(--accent);
+  --tam: 16px;
+  --esp: 2px;
+  background:
+    linear-gradient(var(--cor), var(--cor)) top left / var(--tam) var(--esp) no-repeat,
+    linear-gradient(var(--cor), var(--cor)) top left / var(--esp) var(--tam) no-repeat,
+    linear-gradient(var(--cor), var(--cor)) top right / var(--tam) var(--esp) no-repeat,
+    linear-gradient(var(--cor), var(--cor)) top right / var(--esp) var(--tam) no-repeat,
+    linear-gradient(var(--cor), var(--cor)) bottom left / var(--tam) var(--esp) no-repeat,
+    linear-gradient(var(--cor), var(--cor)) bottom left / var(--esp) var(--tam) no-repeat,
+    linear-gradient(var(--cor), var(--cor)) bottom right / var(--tam) var(--esp) no-repeat,
+    linear-gradient(var(--cor), var(--cor)) bottom right / var(--esp) var(--tam) no-repeat;
+  animation: login-mira 650ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes login-mira {
+  from {
+    opacity: 0;
+    transform: scale(1.04);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* Fio de luz no topo do cartão. */
+.login__card::after {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 12%;
+  right: 12%;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(125, 211, 252, 0.9), transparent);
 }
 
 .login__card input {
   width: 100%;
+  background: #030712;
+  border-color: rgba(56, 189, 248, 0.2);
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+
+/* Foco visível: borda azul + halo (substitui o contorno padrão só nestes campos). */
+.login__card input:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.3);
 }
 
 .login__card .btn {
   width: 100%;
+}
+
+.login__card .btn--primary {
+  padding: 12px 14px;
+  font-size: 0.95rem;
+  background: linear-gradient(180deg, #67d3fb, #38bdf8 55%, #1fa5e3);
+  border: 1px solid rgba(125, 211, 252, 0.6);
+  box-shadow:
+    0 0 0 1px rgba(56, 189, 248, 0.2),
+    0 8px 24px rgba(56, 189, 248, 0.28);
+  transition:
+    filter 0.15s,
+    transform 0.05s;
+}
+
+.login__card .btn--primary:hover:not(:disabled) {
+  filter: brightness(1.1);
+}
+
+.login__card .btn--primary:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.login__card .link-button {
+  font-size: 0.8rem;
+}
+
+.login__card .link-button:hover {
+  color: var(--accent);
+}
+
+/* Quem prefere menos movimento: radar parado (varredura fixa, clientes visíveis, sem ondas e sem mira animada). */
+@media (prefers-reduced-motion: reduce) {
+  .radar__varredura {
+    animation: none;
+    transform: rotate(40deg);
+  }
+
+  .radar__ponto {
+    animation: none;
+    opacity: 0.6;
+  }
+
+  .radar__onda {
+    animation: none;
+    opacity: 0;
+  }
+
+  .login__card::before {
+    animation: none;
+  }
 }
 
 /* ---------- Organização das caixas do painel (só posicionamento) ---------- */
