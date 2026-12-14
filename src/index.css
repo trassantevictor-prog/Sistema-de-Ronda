@@ -394,6 +394,13 @@ select:focus-visible {
   gap: 12px;
 }
 
+/* Cinco indicadores: no celular (2 colunas) o último ocupa a linha inteira, para não ficar sozinho num canto. */
+@media (max-width: 599px) {
+  .stats > .stat:nth-child(5):last-child {
+    grid-column: 1 / -1;
+  }
+}
+
 .stat__value,
 .metric__value {
   font-size: 1.6rem;
@@ -561,6 +568,11 @@ select:focus-visible {
   border-left: 3px solid rgba(52, 211, 153, 0.75);
 }
 
+/* Encerrou esta passagem, mas faltam voltas: faixa laranja (não é verde, porque ainda NÃO terminou). */
+.client-card:has(.badge--volta) {
+  border-left: 3px solid rgba(251, 146, 60, 0.9);
+}
+
 /* Tempo esgotado: borda vermelha, por cima da cor do status. */
 .client-card.client-card--expired {
   border-color: rgba(251, 113, 133, 0.55);
@@ -625,6 +637,14 @@ select:focus-visible {
   background: rgba(52, 211, 153, 0.08);
 }
 
+/* Selo "Faltam N": laranja e um pouco maior que os outros, para chamar atenção. */
+.badge--volta {
+  color: #fdba74;
+  border-color: rgba(251, 146, 60, 0.5);
+  background: rgba(251, 146, 60, 0.14);
+  font-size: 0.75rem;
+}
+
 .timer-box {
   background: rgba(3, 7, 18, 0.7);
   border: 1px solid rgba(56, 189, 248, 0.1);
@@ -637,6 +657,22 @@ select:focus-visible {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.04em;
+}
+
+/* Cronômetro parado ("Não iniciado" / "Finalizado"): uma linha pequena. O tempo GRANDE fica só para o cronômetro em andamento. */
+.timer-box--parado {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+}
+
+.timer-box--parado .timer {
+  font-size: 0.85rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--muted);
 }
 
 .timer--warning {
@@ -656,6 +692,75 @@ select:focus-visible {
 .colleague {
   color: var(--violet);
   font-size: 0.75rem;
+}
+
+/* ---------- Voltas (passagens) do cliente ---------- */
+/* Faixa grande e de alto contraste, fora da sanfona: dá para ler de relance, de noite e na chuva. */
+.voltas {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 2px solid;
+  border-radius: 10px;
+}
+
+.voltas__pontos {
+  flex-shrink: 0;
+  font-size: 1.5rem;
+  letter-spacing: 0.1em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.voltas__texto {
+  min-width: 0;
+}
+
+.voltas__titulo {
+  display: block;
+  font-size: 1.35rem;
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+.voltas__detalhe {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.95rem;
+  color: #e2e8f0;
+}
+
+/* Faltam voltas (laranja), passagem em andamento (azul) e tudo feito (verde). */
+.voltas--faltam {
+  color: #fdba74;
+  border-color: rgba(251, 146, 60, 0.85);
+  background: rgba(251, 146, 60, 0.12);
+}
+
+.voltas--andamento {
+  color: var(--accent);
+  border-color: rgba(56, 189, 248, 0.7);
+  background: rgba(56, 189, 248, 0.1);
+}
+
+.voltas--completo {
+  color: var(--success);
+  border-color: rgba(52, 211, 153, 0.7);
+  background: rgba(52, 211, 153, 0.1);
+}
+
+/* Aviso do painel da estratégia: "Faltam N voltas: hora de retornar". */
+.voltas-aviso {
+  padding: 12px;
+  border: 2px solid rgba(251, 146, 60, 0.85);
+  border-radius: 10px;
+  background: rgba(251, 146, 60, 0.12);
+  color: #fdba74;
+  font-size: 1.05rem;
+  font-weight: 700;
+  line-height: 1.3;
 }
 
 /* ---------- Histórico ---------- */
@@ -758,7 +863,8 @@ select:focus-visible {
   background: var(--panel);
   border-radius: 10px;
   padding: 12px;
-  font-size: 0.85rem;
+  font-size: 1rem;
+  font-weight: 600;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
   animation: slide-in 0.25s ease-out;
 }

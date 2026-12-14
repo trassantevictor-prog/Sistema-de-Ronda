@@ -1,16 +1,33 @@
 import { useEffect, useRef, useState } from "react";
 import { STATUS_LABELS, WARNING_MS } from "../constants";
-import { descricaoDaRegra, isExpired, passagensNoCiclo, regraDoCliente } from "../utils/clientRules";
+import { descricaoDaRegra, isExpired, passagensNoCiclo, regraDoCliente, voltasQueFaltam } from "../utils/clientRules";
 import { formatDate, formatTime } from "../utils/format";
 
-// O que: card de UM cliente: situação, observações, cronômetro, passagens do dia e botões de ação — em estilo sanfona (accordion).
+// O que: card de UM cliente: situação, voltas que faltam, observações, cronômetro e botões de ação — em estilo sanfona (accordion).
 // Conceito: componente de apresentação — recebe os dados e as funções por props; a sanfona é o único estado próprio dele.
 // Por quê: o card pode ser repetido para os 16 clientes; a lógica fica no Hook useRonda.
 export default function ClientCard({ client, now, visitCountFor, comandoSanfona, onArrive, onFinish, onReopen, onColleague, onNavigate, onDelete }) {
+  // O que: frequência do local (padrão 1), período (ronda ou semana) e passagens feitas no CICLO ATUAL (volta a 0 depois da última).
+  // Conceito: cálculo durante a renderização (sem useState) — feito ANTES da sanfona, porque o estado inicial dela depende disto.
+  // Por quê: o contador nunca passa de "4 de 4" e recomeça sozinho.
+  const { visitas: frequencia, periodo } = regraDoCliente(client);
+  const visitasHoje = visitCountFor ? visitCountFor(client) : 0;
+  const rotuloPeriodo = periodo === "semana" ? "nesta semana" : "nesta ronda";
+  const noCiclo = passagensNoCiclo(visitasHoje, frequencia);
+  // O que: quantas voltas ainda faltam (regra única, a mesma do painel, dos mapas e dos avisos). Se a passagem está em andamento, é o que falta DEPOIS dela.
+  const faltam = voltasQueFaltam(client, visitasHoje);
+  const palavraVolta = faltam === 1 ? "volta" : "voltas";
+  // O que: ciclo completo = local encerrado com TODAS as passagens feitas (nenhuma volta faltando). Só vale para locais de mais de 1 passagem.
+  const cicloCompleto = frequencia > 1 && client.status === "done" && faltam === 0;
+  const cicloIncompleto = frequencia > 1 && !cicloCompleto;
+  // O que: "esperando a próxima volta" = encerrou esta passagem, mas ainda faltam voltas (precisa retornar).
+  // Por quê: antes o selo mostrava "Concluído" depois da 1ª passagem de um VIP 4, e o vigilante achava que o local estava terminado.
+  const esperandoVolta = frequencia > 1 && client.status === "done" && faltam > 0;
+
   // O que: controla se a sanfona deste card está aberta ou fechada. Conceito: cada card guarda o SEU booleano (estado local).
-  // Por quê: ao carregar a página, locais já finalizados começam fechados (lista mais compacta) e os pendentes/ativos, abertos.
+  // Por quê: ao carregar a página, locais realmente concluídos começam fechados (lista mais compacta); pendentes, ativos e os que esperam a próxima volta, abertos.
   // Depois de um "Recolher/Expandir todos", um card que aparece só agora (ex.: ao trocar o filtro de grupo) já nasce no estado do último comando.
-  const [aberto, setAberto] = useState(comandoSanfona?.n > 0 ? comandoSanfona.aberto : client.status !== "done");
+  const [aberto, setAberto] = useState(comandoSanfona?.n > 0 ? comandoSanfona.aberto : client.status !== "done" || esperandoVolta);
 
   // O que: reage ao botão geral ("Recolher todos" / "Expandir todos"). Conceito: useEffect que observa uma prop + useRef para lembrar o último comando já aplicado.
   // Por quê: o ref impede que o card refaça um comando antigo ao ser desenhado de novo; só um clique NOVO (n maior) muda o estado.
@@ -26,17 +43,28 @@ export default function ClientCard({ client, now, visitCountFor, comandoSanfona,
   const isActive = client.status === "active";
   const remaining = isActive ? client.timerEnd - now : 0;
 
-  // O que: frequência do local (padrão 1) e passagens feitas no CICLO ATUAL (volta a 0 depois da última).
-  // Por quê: o contador nunca passa de "4 de 4" e recomeça sozinho.
-  const { visitas: frequencia, periodo } = regraDoCliente(client);
-  const visitasHoje = visitCountFor ? visitCountFor(client) : 0;
-  const rotuloPeriodo = periodo === "semana" ? "nesta semana" : "nesta ronda";
-  const noCiclo = passagensNoCiclo(visitasHoje, frequencia);
-  const faltam = frequencia - noCiclo;
-  // O que: ciclo completo = local encerrado depois de fazer todas as passagens (há visitas e o resto da divisão é 0).
-  // Por quê: logo após a 4ª passagem o card mostra "4 de 4 ✓" em vez de "0 de 4".
-  const cicloCompleto = frequencia > 1 && client.status === "done" && visitasHoje > 0 && noCiclo === 0;
-  const cicloIncompleto = frequencia > 1 && !cicloCompleto;
+  // O que: selo (a "etiqueta" do canto do card). Quem encerrou só esta passagem ganha o selo "Faltam N" em vez de "Concluído".
+  // Conceito: dois valores derivados (classe de cor + texto) escolhidos com ternário.
+  const seloClasse = esperandoVolta ? "volta" : client.status;
+  const seloTexto = esperandoVolta ? `Faltam ${faltam}` : STATUS_LABELS[client.status];
+
+  // O que: textos da faixa de voltas (só para locais de mais de 1 passagem). Conceito: variáveis preenchidas por if/else conforme a situação.
+  // Por quê: a faixa fica fora da sanfona e usa letra GRANDE — de noite, na chuva, dá para ler de relance.
+  let voltasTom = "faltam";
+  let voltasTitulo = `Faltam ${faltam} ${palavraVolta}`;
+  let voltasDetalhe = `${noCiclo} de ${frequencia} passagens ${rotuloPeriodo}${esperandoVolta ? " • precisa retornar" : ""}`;
+  if (cicloCompleto) {
+    voltasTom = "completo";
+    voltasTitulo = "Completo ✓";
+    voltasDetalhe = `${frequencia} de ${frequencia} passagens ${rotuloPeriodo}`;
+  } else if (isActive) {
+    voltasTom = "andamento";
+    voltasTitulo = `Passagem ${noCiclo} de ${frequencia}`;
+    voltasDetalhe = `Depois desta, faltam ${faltam} ${palavraVolta}`;
+  }
+  // O que: bolinhas do progresso: ● feita, ○ que falta. Conceito: String.repeat. Por quê: de relance, sem ler número. Só até 8 passagens, para caber na linha.
+  const feitas = cicloCompleto ? frequencia : noCiclo;
+  const pontos = frequencia <= 8 ? "●".repeat(feitas) + "○".repeat(frequencia - feitas) : "";
 
   // O que: texto do cronômetro conforme a situação.
   let timerText = "Não iniciado";
@@ -71,9 +99,20 @@ export default function ClientCard({ client, now, visitCountFor, comandoSanfona,
           <h4>{client.name}</h4>
           <p className="muted">{client.address}</p>
         </div>
-        <span className={`badge badge--${client.status}`}>{STATUS_LABELS[client.status]}</span>
+        <span className={`badge badge--${seloClasse}`}>{seloTexto}</span>
         <span className="client-card__arrow" aria-hidden="true">{aberto ? "▼" : "►"}</span>
       </header>
+
+      {/* O que: faixa das voltas, FORA da sanfona (fica à vista mesmo com o card fechado). Conceito: renderização condicional (só locais de mais de 1 passagem). */}
+      {frequencia > 1 && (
+        <div className={`voltas voltas--${voltasTom}`} role="status">
+          {pontos && <span className="voltas__pontos" aria-hidden="true">{pontos}</span>}
+          <div className="voltas__texto">
+            <strong className="voltas__titulo">{voltasTitulo}</strong>
+            <span className="voltas__detalhe">{voltasDetalhe}</span>
+          </div>
+        </div>
+      )}
 
       {/* O que: conteúdo que sobe e desce. Conceito: maxHeight animado (0 = fechado, valor alto = aberto). */}
       <div
@@ -94,16 +133,8 @@ export default function ClientCard({ client, now, visitCountFor, comandoSanfona,
         {client.notes && <p className="muted">{client.notes}</p>}
         {client.requiredEvidence.length > 0 && <p className="hint">Comprovantes previstos: {client.requiredEvidence.join(" + ")}</p>}
 
-        {/* O que: progresso das passagens do ciclo. Ao completar a última, mostra "4 de 4 ✓" e avisa que a próxima passagem recomeça a contagem. */}
-        {frequencia > 1 && (
-          <p className={`hint ${cicloIncompleto ? "hint--alert" : ""}`}>
-            {cicloCompleto
-              ? `Passagens ${rotuloPeriodo}: ${frequencia} de ${frequencia} ✓ — ciclo completo; a próxima passagem inicia nova contagem`
-              : `Passagens ${rotuloPeriodo}: ${noCiclo} de ${frequencia}${client.status === "done" ? ` — faltam ${faltam}` : ""}`}
-          </p>
-        )}
-
-        <div className="timer-box">
+        {/* O que: cronômetro. Em andamento, o tempo aparece GRANDE; parado ("Não iniciado" / "Finalizado"), vira uma linha pequena. Conceito: classe extra só quando não está ativo. */}
+        <div className={`timer-box ${isActive ? "" : "timer-box--parado"}`}>
           <p className="muted">CRONÔMETRO • limite de 1h30</p>
           <p className={`timer timer--${timerTone}`}>{timerText}</p>
           {expired && <p className="timer__alert">⚠ Tempo esgotado</p>}
@@ -154,10 +185,6 @@ export default function ClientCard({ client, now, visitCountFor, comandoSanfona,
             Excluir cliente
           </button>
         </div>
-
-        {client.status === "done" && cicloIncompleto && (
-          <p className="muted">Este local ainda tem {faltam} passagem{faltam > 1 ? "s" : ""} {rotuloPeriodo}.</p>
-        )}
       </div>
     </article>
   );

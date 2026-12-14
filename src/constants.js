@@ -46,6 +46,7 @@ export const FILTER_OPTIONS = [
   { value: "pending", label: "Pendentes" },
   { value: "active", label: "Em atendimento" },
   { value: "done", label: "Concluídos" },
+  { value: "volta", label: "Faltam voltas" },
   { value: "alert", label: "Com alerta" },
 ];
 

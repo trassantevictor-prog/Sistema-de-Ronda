@@ -7,16 +7,18 @@ import { bairroDoCliente, ordenarPorBairro } from "../utils/proximidade";
 // O que: roteiro do modo "Mais perto primeiro": os pendentes agrupados por bairro, começando pelo bairro onde o vigilante está.
 // Conceito: componente com estado LOCAL (só o bairro escolhido à mão) — o resto é calculado a cada renderização com uma função pura (ordenarPorBairro).
 // Por quê: a lista acompanha o GPS (muda quando você anda e quando conclui um local) e nunca fica desatualizada, porque não é guardada.
-// Props: clients = locais do plantão; position = GPS {lat, lon}; coordenadas = { pontos, buscando, erro } do Hook useCoordenadas.
+// Props: clients = locais A VISITAR agora, já escolhidos pelo painel da estratégia (pendentes ou, quando todos foram encerrados e faltam voltas, os que esperam a próxima volta);
+// position = GPS {lat, lon}; coordenadas = { pontos, buscando, erro } do Hook useCoordenadas.
 export default function RoteiroPorBairro({ clients, position, coordenadas, onNavigate, onArrive }) {
   // O que: bairro escolhido à mão ("" = automático, pelo GPS). Conceito: useState + select controlado.
   // Por quê: se o GPS errar o bairro (divisa, sinal ruim), o vigilante corrige com um toque.
   const [bairroManual, setBairroManual] = useState("");
 
-  const pendentes = clients.filter((client) => client.status === "pending");
-  // O que: sem pendentes, não há o que ordenar. Conceito: early return.
+  // O que: os locais a visitar. Por quê: o painel da estratégia já separou quem entra (antes este componente filtrava só "pending" e, com todos encerrados, mostrava lista vazia mesmo faltando voltas).
+  const pendentes = clients;
+  // O que: sem ninguém a visitar, não há o que ordenar. Conceito: early return.
   if (pendentes.length === 0) {
-    return <p className="nearby">Nenhum local pendente. Os locais com mais de uma passagem voltam a ficar pendentes em “Próxima passagem”.</p>;
+    return <p className="nearby">Nenhum local pendente e nenhuma volta faltando.</p>;
   }
   // O que: sem GPS não há "bairro onde estou". Por quê: orienta em vez de mostrar uma lista sem sentido.
   if (!position) {

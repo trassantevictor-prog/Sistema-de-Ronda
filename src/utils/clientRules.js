@@ -14,10 +14,13 @@ export function matchesSearch(client, query) {
   return text.includes(query.trim().toLowerCase());
 }
 
-// O que: diz se o cliente passa pelo filtro escolhido (todos, pendentes, em atendimento, concluídos, com alerta).
-// Conceito: função pura. Por quê: "alert" não é um status guardado, é calculado com isExpired; os demais comparam direto com o status.
-export function matchesFilter(client, filter, now) {
+// O que: diz se o cliente passa pelo filtro escolhido (todos, pendentes, em atendimento, concluídos, faltam voltas, com alerta).
+// Conceito: função pura. Por quê: "alert", "done" e "volta" não são só o status guardado — dependem de quantas voltas faltam; os demais comparam direto com o status.
+// O 4º parâmetro é a contagem de visitas do período (padrão 0, para quem chama sem ele).
+export function matchesFilter(client, filter, now, visitasNoPeriodo = 0) {
   if (filter === "alert") return isExpired(client, now);
+  if (filter === "done") return concluidoDeVerdade(client, visitasNoPeriodo);
+  if (filter === "volta") return esperandoProximaVolta(client, visitasNoPeriodo);
   return filter === "all" || client.status === filter;
 }
 
@@ -25,6 +28,38 @@ export function matchesFilter(client, filter, now) {
 // Conceito: função pura que usa o resto da divisão (%). Por quê: num local de 4x, 4 visitas fecham o ciclo (resto 0) e a 5ª já é a 1ª do ciclo seguinte; o contador nunca passa de "4 de 4".
 export function passagensNoCiclo(visitasHoje, frequencia) {
   return visitasHoje % frequencia;
+}
+
+// O que: diz quantas voltas (passagens) AINDA FALTAM neste local, no período atual. 0 = nada mais a fazer.
+// Conceito: função pura — recebe o cliente e a contagem de visitas do período e devolve um número.
+// Por quê: o card, os indicadores, a estratégia, os mapas e os avisos usam ESTA conta, então todos mostram o mesmo número.
+// Se a passagem está em andamento, ela já foi contada (a visita é gravada na chegada): o número é o que falta DEPOIS dela.
+export function voltasQueFaltam(client, visitasNoPeriodo) {
+  const { visitas: frequencia } = regraDoCliente(client);
+  // O que: local de 1 visita: falta 1 só enquanto estiver pendente.
+  if (frequencia <= 1) return client.status === "pending" ? 1 : 0;
+  // O que: ciclo fechado = local encerrado ("done") com todas as passagens feitas (há visitas e o resto da divisão é 0).
+  if (client.status === "done" && visitasNoPeriodo > 0 && passagensNoCiclo(visitasNoPeriodo, frequencia) === 0) return 0;
+  return frequencia - passagensNoCiclo(visitasNoPeriodo, frequencia);
+}
+
+// O que: "concluído de verdade" = encerrado E sem nenhuma volta faltando.
+// Por quê: antes, encerrar a 1ª passagem de um VIP 4 já aparecia como "Concluído", e o vigilante achava que tinha acabado.
+export function concluidoDeVerdade(client, visitasNoPeriodo) {
+  return client.status === "done" && voltasQueFaltam(client, visitasNoPeriodo) === 0;
+}
+
+// O que: "esperando a próxima volta" = encerrou esta passagem, mas ainda faltam voltas (precisa retornar).
+export function esperandoProximaVolta(client, visitasNoPeriodo) {
+  return client.status === "done" && voltasQueFaltam(client, visitasNoPeriodo) > 0;
+}
+
+// O que: devolve a "lista" se tiver alguém; se estiver vazia, devolve os locais que esperam a próxima volta (o "plano B").
+// Conceito: função pura com plano B. Por quê: com todos "concluídos" mas faltando voltas, os botões de rota e de mapa não podem travar — o vigilante precisa abrir o mapa para dar a próxima volta.
+// "clients" é a lista inteira onde procurar o plano B; "contarVisitas" é a função que conta as visitas do período de um cliente.
+export function listaOuRetornos(lista, clients, contarVisitas) {
+  if (lista.length > 0) return lista;
+  return clients.filter((client) => esperandoProximaVolta(client, contarVisitas(client)));
 }
 
 // O que: devolve o grupo do cliente (N1, N2...) ou "sem" quando ele não tem grupo.

@@ -31,7 +31,7 @@ import { useLocalStorage } from "./hooks/useLocalStorage";
 import { useNow } from "./hooks/useNow";
 import { useRonda } from "./hooks/useRonda";
 import { useShift } from "./hooks/useShift";
-import { matchesFilter, matchesGrupo, matchesSearch } from "./utils/clientRules";
+import { concluidoDeVerdade, matchesFilter, matchesGrupo, matchesSearch, voltasQueFaltam } from "./utils/clientRules";
 import { aplicarEstrategia, labelDoGrupo, nomeDaEstrategia, resumoDaEstrategia } from "./utils/estrategia";
 import { openDirections, toFullAddress, toOrigin } from "./utils/maps";
 // O que: fundo de radar (versão calma) e escudo da marca, os mesmos da tela de login. Conceito: componentes de apresentação reaproveitados.
@@ -102,7 +102,7 @@ export default function App() {
 
   // O que: lista que aparece na tela = clientes que passam na busca E no filtro.
   // Conceito: estado derivado (calculado a cada render, não guardado). Por quê: nunca fica desatualizada em relação aos dados.
-  const visibleClients = baseDaLista.filter((client) => matchesSearch(client, search) && matchesFilter(client, filter, now) && matchesGrupo(client, grupoEfetivo));
+  const visibleClients = baseDaLista.filter((client) => matchesSearch(client, search) && matchesFilter(client, filter, now, ronda.visitCountFor(client)) && matchesGrupo(client, grupoEfetivo));
 
   // O que: coordenadas dos endereços, descobertas em segundo plano enquanto há plantão ou disparo em aberto. Conceito: Hook que devolve { pontos, buscando, erro }.
   // Por quê: "mais perto por bairro" e "clientes perto do disparo" precisam de coordenadas; descobrindo antes, a resposta aparece na hora. Os disparos vão PRIMEIRO na fila (são urgentes).
@@ -120,7 +120,10 @@ export default function App() {
   // O que: fala (e mostra) o resumo da ronda. Por quê: o vigilante ouve o andamento sem olhar o celular.
   const speakStatus = () => {
     const countBy = (status) => clientesDoPlantao.filter((client) => client.status === status).length;
-    notify(`Status da ronda: ${countBy("pending")} pendentes, ${countBy("active")} em atendimento e ${countBy("done")} concluídos.`);
+    // O que: "concluídos" só conta quem terminou TODAS as passagens; as voltas que faltam entram na fala. Por quê: o vigilante ouve se ainda precisa retornar.
+    const concluidos = clientesDoPlantao.filter((client) => concluidoDeVerdade(client, ronda.visitCountFor(client))).length;
+    const voltas = clientesDoPlantao.reduce((total, client) => total + voltasQueFaltam(client, ronda.visitCountFor(client)), 0);
+    notify(`Status da ronda: ${countBy("pending")} pendentes, ${countBy("active")} em atendimento e ${concluidos} concluídos. Faltam ${voltas} ${voltas === 1 ? "volta" : "voltas"}.`);
   };
 
   // O que: abre o Google Maps até um local (cliente ou disparo), saindo da posição do GPS (se houver plantão ativo).
@@ -209,7 +212,7 @@ export default function App() {
 
         {/* O que: cada componente recebe só o que precisa. Conceito: props (dados descem; eventos sobem por funções). */}
         <DisparosPanel disparos={disparos.abertos} clients={clientesDoPlantao} coordenadas={coordenadas} now={now} onNavigate={navigateTo} onVerify={verifyDisparo} onDiscard={discardDisparo} />
-        <StatsCards clients={clientesDoPlantao} now={now} />
+        <StatsCards clients={clientesDoPlantao} now={now} visitCountFor={ronda.visitCountFor} />
         <SettingsPanel settings={settings} onToggle={toggleSetting} />
         <ShiftPanel
           startedAt={shift.startedAt}
@@ -226,13 +229,14 @@ export default function App() {
             clients={clientesDoPlantao}
             position={shift.position}
             coordenadas={coordenadas}
+            visitCountFor={ronda.visitCountFor}
             onNavigate={navigateTo}
             onArrive={setArrivalClient}
             onEdit={() => setEstrategiaModal("edit")}
           />
         )}
         {/* O que: as rotas e o "mais próximo" consideram só os locais do plantão. Por quê: o vigilante não recebe sugestão de grupo que não vai visitar. */}
-        <RoutePlanner clients={clientesDoPlantao} position={shift.position} />
+        <RoutePlanner clients={clientesDoPlantao} position={shift.position} visitCountFor={ronda.visitCountFor} />
 
         <section>
           <div className="list-head">

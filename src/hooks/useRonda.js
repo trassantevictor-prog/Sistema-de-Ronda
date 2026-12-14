@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { GRUPOS, HISTORY_LIMIT, TIMER_DURATION_MS } from "../constants";
 import { CLIENTES_EXEMPLO } from "../data/clientesExemplo";
 import { createClient } from "../utils/clientFactory";
-import { isExpired, mesmoPeriodo, passagensNoCiclo, regraDoCliente } from "../utils/clientRules";
+import { isExpired, mesmoPeriodo, passagensNoCiclo, regraDoCliente, voltasQueFaltam } from "../utils/clientRules";
 import { createId } from "../utils/createId";
 import { supabase } from "../utils/supabaseClient";
 import { useLocalStorage } from "./useLocalStorage";
@@ -219,22 +219,30 @@ export function useRonda(now, notify, user) {
         if (error) notify("Visita registrada só neste aparelho (falha no banco).", "alert");
       });
     const detalhe = frequencia > 1 ? ` (passagem ${passagem} de ${frequencia})` : "";
-    addHistory(`Chegada registrada em ${client.name} por ${method}${detalhe}.${fechaCiclo ? " Ciclo completo: local encerrado." : ""}`);
+    // O que: aviso das voltas que faltam DEPOIS desta passagem (só nas passagens que não fecham o ciclo). Por quê: o vigilante fica sabendo, na tela e por voz, que precisa retornar.
+    const depois = frequencia > 1 && !fechaCiclo ? ` Depois desta, faltam ${frequencia - passagem} ${frequencia - passagem === 1 ? "volta" : "voltas"}.` : "";
+    addHistory(`Chegada registrada em ${client.name} por ${method}${detalhe}.${fechaCiclo ? " Ciclo completo: local encerrado." : depois}`);
     // O que: mensagem (tela) e fala (voz) mudam quando a passagem fecha o ciclo.
     const mensagem = fechaCiclo
       ? `Passagem ${passagem} de ${frequencia} confirmada: ${client.name} encerrado. Nova contagem de ${frequencia}x.`
-      : `Chegada registrada: ${client.name}${detalhe}. Cronômetro de 1h30 iniciado.`;
+      : `Chegada registrada: ${client.name}${detalhe}. Cronômetro de 1h30 iniciado.${depois}`;
     const fala = fechaCiclo
       ? `Passagem ${passagem} de ${frequencia} confirmada em ${client.name}. Local encerrado. A contagem recomeça.`
-      : `Chegada registrada em ${client.name}. Cronômetro de uma hora e trinta minutos iniciado.`;
+      : `Chegada registrada em ${client.name}. Cronômetro de uma hora e trinta minutos iniciado.${depois}`;
     notify(mensagem, "success", fala);
   };
 
   // O que: encerra ESTA passagem e para o cronômetro. Por quê: em locais de 4x, concluir uma passagem não fecha o ciclo do dia.
+  // Conceito: a visita já foi contada na chegada, então a conta das voltas que faltam usa o status "done" simulado ({ ...client, status: "done" }).
+  // Por quê: ao encerrar a 1ª passagem de um VIP 4, o aviso diz "Faltam 3 voltas: precisa retornar" — antes só dizia "concluído".
   const finishClient = (client) => {
+    const { visitas: frequencia } = regraDoCliente(client);
+    const visitasNoPeriodo = visitCountFor(client);
+    const faltam = voltasQueFaltam({ ...client, status: "done" }, visitasNoPeriodo);
+    const aviso = faltam > 0 ? ` Passagem ${passagensNoCiclo(visitasNoPeriodo, frequencia)} de ${frequencia}. Faltam ${faltam} ${faltam === 1 ? "volta" : "voltas"}: precisa retornar.` : "";
     updateClient(client.id, { status: "done", ...TIMER_OFF });
-    addHistory(`Atendimento concluído em ${client.name}.`, "success");
-    notify(`Atendimento concluído: ${client.name}.`, "success", `Atendimento concluído em ${client.name}.`);
+    addHistory(`Atendimento concluído em ${client.name}.${aviso}`, "success");
+    notify(`Atendimento concluído: ${client.name}.${aviso}`, "success", `Atendimento concluído em ${client.name}.${aviso}`);
   };
 
   // O que: reabre um cliente concluído, limpando chegada e abatimento. Por quê: prepara a PRÓXIMA passagem ou corrige erro.

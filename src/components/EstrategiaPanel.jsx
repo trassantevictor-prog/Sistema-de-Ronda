@@ -1,7 +1,7 @@
 // O que: importa o estado da sanfona, dados fixos e funções de rota/estratégia. Conceito: Hook + módulos ES.
 import { useState } from "react";
 import { ESTRATEGIA_OPTIONS } from "../constants";
-import { grupoDoCliente } from "../utils/clientRules";
+import { concluidoDeVerdade, esperandoProximaVolta, grupoDoCliente, voltasQueFaltam } from "../utils/clientRules";
 import { labelDoGrupo, nomeDaEstrategia } from "../utils/estrategia";
 import { openFullRoute, toFullAddress, toOrigin } from "../utils/maps";
 import RoteiroPorBairro from "./RoteiroPorBairro";
@@ -9,8 +9,9 @@ import RoteiroPorBairro from "./RoteiroPorBairro";
 // O que: painel da estratégia do plantão: próxima parada, andamento de cada grupo e botões de rota — em estilo sanfona, igual aos outros painéis.
 // Conceito: componente de apresentação — recebe tudo por props; só a sanfona tem estado próprio.
 // Por quê: o vigilante vê o que falta e abre a rota certa em um toque, sem procurar na lista.
-// Props: clients = só os locais do plantão, JÁ na ordem da estratégia (o App calcula uma vez e passa para todos).
-export default function EstrategiaPanel({ estrategia, clients, position, coordenadas, onNavigate, onArrive, onEdit }) {
+// Props: clients = só os locais do plantão, JÁ na ordem da estratégia (o App calcula uma vez e passa para todos);
+// visitCountFor = função que conta as visitas do período de um cliente (a mesma dos cards).
+export default function EstrategiaPanel({ estrategia, clients, position, coordenadas, visitCountFor, onNavigate, onArrive, onEdit }) {
   // O que: controla se a sanfona está aberta ou fechada. Conceito: booleano no estado + renderização condicional.
   const [aberto, setAberto] = useState(true);
 
@@ -18,9 +19,20 @@ export default function EstrategiaPanel({ estrategia, clients, position, coorden
   const origin = toOrigin(position);
   const temEstrategia = estrategia.grupos.length > 0;
   const modoAtual = ESTRATEGIA_OPTIONS.find((item) => item.value === estrategia.modo);
+  // O que: conta as visitas do período de um cliente (0 se a função não vier). Por quê: sem ela, nada quebra.
+  const contar = (client) => (visitCountFor ? visitCountFor(client) : 0);
   const pendentes = clients.filter((client) => client.status === "pending");
-  // O que: próxima parada = primeiro pendente na ordem da estratégia. Por quê: no modo "grupo por grupo" a ordem já está definida; no modo GPS quem decide é o botão "Cliente mais próximo".
-  const proxima = estrategia.modo === "grupo" ? pendentes[0] ?? null : null;
+  // O que: locais que encerraram esta passagem mas ainda têm voltas a fazer (precisam retornar).
+  const retornos = clients.filter((client) => esperandoProximaVolta(client, contar(client)));
+  // O que: "modo retorno" = não sobrou nenhum pendente, mas ainda faltam voltas. Conceito: valor derivado (booleano).
+  // Por quê: antes, com todos "concluídos", o painel dizia que não havia nada a fazer e o botão da rota ficava sem clique, mesmo faltando voltas.
+  const modoRetorno = pendentes.length === 0 && retornos.length > 0;
+  // O que: os locais a visitar AGORA, na ordem da estratégia: os pendentes ou, no modo retorno, os que esperam a próxima volta.
+  const aVisitar = modoRetorno ? retornos : pendentes;
+  // O que: total de voltas que faltam nos locais que esperam retorno. Conceito: .reduce.
+  const voltasDoRetorno = retornos.reduce((total, client) => total + voltasQueFaltam(client, contar(client)), 0);
+  // O que: próxima parada = primeiro local a visitar na ordem da estratégia. Por quê: no modo "grupo por grupo" a ordem já está definida; no modo GPS quem decide é o botão "Cliente mais próximo".
+  const proxima = estrategia.modo === "grupo" ? aVisitar[0] ?? null : null;
   const enderecos = (lista) => lista.map((client) => toFullAddress(client.address));
 
   return (
@@ -37,7 +49,7 @@ export default function EstrategiaPanel({ estrategia, clients, position, coorden
           <h3>{temEstrategia ? nomeDaEstrategia(estrategia) : "Sem estratégia definida"}</h3>
           {temEstrategia && (
             <p className="muted">
-              {modoAtual?.label} • {clients.length} {clients.length === 1 ? "local" : "locais"} • {pendentes.length} {pendentes.length === 1 ? "pendente" : "pendentes"}
+              {modoAtual?.label} • {clients.length} {clients.length === 1 ? "local" : "locais"} • {aVisitar.length} {modoRetorno ? "para retornar" : aVisitar.length === 1 ? "pendente" : "pendentes"}
             </p>
           )}
         </div>
@@ -52,11 +64,21 @@ export default function EstrategiaPanel({ estrategia, clients, position, coorden
       >
         {!temEstrategia && <p className="muted">Este plantão está mostrando todos os locais. Monte uma estratégia para escolher os grupos e a ordem.</p>}
 
+        {/* O que: aviso grande das voltas que faltam. Conceito: renderização condicional (só com locais esperando retorno).
+            Por quê: com todos encerrados e voltas faltando, o vigilante precisa VER que tem de retornar — em letra grande, para ler na chuva. */}
+        {temEstrategia && retornos.length > 0 && (
+          <p className="voltas-aviso" role="status">
+            {modoRetorno
+              ? `Todos os locais já fizeram esta volta. Faltam ${voltasDoRetorno} ${voltasDoRetorno === 1 ? "volta" : "voltas"} em ${retornos.length} ${retornos.length === 1 ? "local" : "locais"}: hora de retornar.`
+              : `Depois desta volta, ${retornos.length} ${retornos.length === 1 ? "local precisa" : "locais precisam"} retornar (faltam ${voltasDoRetorno} ${voltasDoRetorno === 1 ? "volta" : "voltas"}).`}
+          </p>
+        )}
+
         {/* O que: próxima parada (só no modo "grupo por grupo"). Conceito: renderização condicional. */}
         {temEstrategia && estrategia.modo === "grupo" &&
           (proxima ? (
             <div className="nearby">
-              <strong>Próxima parada:</strong>
+              <strong>{modoRetorno ? "Próxima parada (próxima volta):" : "Próxima parada:"}</strong>
               <span>
                 {proxima.name} <span className="badge badge--grupo">{labelDoGrupo(grupoDoCliente(proxima))}</span>
               </span>
@@ -71,20 +93,23 @@ export default function EstrategiaPanel({ estrategia, clients, position, coorden
               </div>
             </div>
           ) : (
-            <p className="nearby">Nenhum local pendente. Os locais com mais de uma passagem voltam a ficar pendentes em “Próxima passagem”.</p>
+            <p className="nearby">Nenhum local pendente e nenhuma volta faltando.</p>
           ))}
 
-        {/* O que: no modo "mais perto primeiro", mostra os pendentes por bairro, começando pelo bairro onde o vigilante está. Conceito: componente próprio, só desenha. */}
+        {/* O que: no modo "mais perto primeiro", mostra os locais a visitar por bairro, começando pelo bairro onde o vigilante está. Conceito: componente próprio, só desenha.
+            Passa "aVisitar" (pendentes ou, no modo retorno, quem espera a próxima volta). */}
         {temEstrategia && estrategia.modo === "proximidade" && (
-          <RoteiroPorBairro clients={clients} position={position} coordenadas={coordenadas} onNavigate={onNavigate} onArrive={onArrive} />
+          <RoteiroPorBairro clients={aVisitar} position={position} coordenadas={coordenadas} onNavigate={onNavigate} onArrive={onArrive} />
         )}
 
         {/* O que: uma linha por grupo, na ordem da estratégia, com o andamento e o botão da rota daquele grupo. Conceito: lista com .map + key. */}
         {temEstrategia && estrategia.modo === "grupo" &&
           estrategia.grupos.map((valor, indice) => {
             const doGrupo = clients.filter((client) => grupoDoCliente(client) === valor);
-            const faltam = doGrupo.filter((client) => client.status === "pending");
-            const feitos = doGrupo.filter((client) => client.status === "done").length;
+            // O que: os locais deste grupo a visitar agora (mesma regra do painel: pendentes ou, no modo retorno, quem espera a próxima volta).
+            const faltam = aVisitar.filter((client) => grupoDoCliente(client) === valor);
+            // O que: "concluído" só conta quem terminou TODAS as passagens. Por quê: antes contava quem encerrou só a 1ª de um VIP 4.
+            const feitos = doGrupo.filter((client) => concluidoDeVerdade(client, contar(client))).length;
             return (
               <div key={valor} className="rota-grupo">
                 <div>
@@ -92,7 +117,7 @@ export default function EstrategiaPanel({ estrategia, clients, position, coorden
                     {indice + 1}º • {labelDoGrupo(valor)}
                   </strong>
                   <p className="muted">
-                    {feitos} de {doGrupo.length} {doGrupo.length === 1 ? "concluído" : "concluídos"} • {faltam.length} {faltam.length === 1 ? "pendente" : "pendentes"}
+                    {feitos} de {doGrupo.length} {doGrupo.length === 1 ? "concluído" : "concluídos"} • {faltam.length} {modoRetorno ? "para retornar" : faltam.length === 1 ? "pendente" : "pendentes"}
                   </p>
                 </div>
                 {/* O que: abre a rota SÓ deste grupo (os pendentes). "otimizar" vem da estratégia: Google escolhe a ordem ou segue o roteiro. */}
@@ -104,9 +129,9 @@ export default function EstrategiaPanel({ estrategia, clients, position, coorden
           })}
 
         <div className="row">
-          {/* O que: rota com TODOS os pendentes, na ordem da estratégia (sem o Google reordenar). */}
+          {/* O que: rota com TODOS os locais a visitar, na ordem da estratégia (sem o Google reordenar). No modo retorno, o botão continua ativo: é ele que abre a rota da próxima volta. */}
           {temEstrategia && estrategia.modo === "grupo" && (
-            <button type="button" className="btn btn--primary" disabled={pendentes.length === 0} onClick={() => openFullRoute(enderecos(pendentes), { origin })}>
+            <button type="button" className="btn btn--primary" disabled={aVisitar.length === 0} onClick={() => openFullRoute(enderecos(aVisitar), { origin })}>
               🗺️ Todos os grupos, na ordem
             </button>
           )}

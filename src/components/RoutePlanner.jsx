@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { BASES } from "../data/bases";
 import { useNearby } from "../hooks/useNearby";
+import { listaOuRetornos } from "../utils/clientRules";
 import { openDirections, openFullRoute, toFullAddress, toOrigin } from "../utils/maps";
 import NearbyResult from "./NearbyResult";
 
@@ -10,7 +11,8 @@ const GPS_ORIGIN = "__gps__";
 // O que: painel de rotas: mapa dos clientes, mais próximo, sequência, trajeto A→B e bases — em estilo sanfona (accordion).
 // Conceito: componente com estado LOCAL (as escolhas dos <select> só interessam a ele) — o resto vem por props.
 // Por quê: o App não precisa saber qual base está selecionada; guardar o estado perto de quem usa é uma boa prática.
-export default function RoutePlanner({ clients, position }) {
+// Props: visitCountFor = função que conta as visitas do período de um cliente (a mesma dos cards).
+export default function RoutePlanner({ clients, position, visitCountFor }) {
   // O que: origem, destino e base escolhidos nos selects. Conceito: useState + inputs controlados.
   const [originValue, setOriginValue] = useState(GPS_ORIGIN);
   const [destinationAddress, setDestinationAddress] = useState("");
@@ -22,9 +24,14 @@ export default function RoutePlanner({ clients, position }) {
 
   // O que: valores derivados (calculados a cada renderização a partir das props).
   const origin = toOrigin(position);
-  const pendingPlaces = clients
-    .filter((client) => client.status !== "done")
-    .map((client) => ({ label: client.name, address: toFullAddress(client.address) }));
+  // O que: locais para o mapa = os que ainda não foram encerrados; se TODOS estiverem encerrados mas faltarem voltas, usa os que esperam a próxima volta.
+  // Por quê: antes, com todos "concluídos", os botões do mapa ficavam sem clique e o vigilante não conseguia abrir a rota das voltas que faltavam.
+  const aVisitar = listaOuRetornos(
+    clients.filter((client) => client.status !== "done"),
+    clients,
+    visitCountFor ?? (() => 0)
+  );
+  const pendingPlaces = aVisitar.map((client) => ({ label: client.name, address: toFullAddress(client.address) }));
   const hasPending = pendingPlaces.length > 0;
 
   // O que: abre o mapa com todos os clientes pendentes; o Google escolhe a melhor ordem (optimize: true).
