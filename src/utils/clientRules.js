@@ -35,9 +35,10 @@ export function passagensNoCiclo(visitasHoje, frequencia) {
 // Por quê: o card, os indicadores, a estratégia, os mapas e os avisos usam ESTA conta, então todos mostram o mesmo número.
 // Se a passagem está em andamento, ela já foi contada (a visita é gravada na chegada): o número é o que falta DEPOIS dela.
 export function voltasQueFaltam(client, visitasNoPeriodo) {
-  const { visitas: frequencia } = regraDoCliente(client);
-  // O que: local de 1 visita: falta 1 só enquanto estiver pendente.
-  if (frequencia <= 1) return client.status === "pending" ? 1 : 0;
+  const { visitas: frequencia, periodo } = regraDoCliente(client);
+  // O que: local de 1 visita OU de plano semanal: dentro da ronda vale 1 visita — falta 1 só enquanto estiver pendente.
+  // Por quê: a cota da SEMANA (ex.: MASTER = 2x) não é "volta" desta ronda; ela tem o aviso próprio (visitasDaSemanaQueFaltam), porque a 2ª visita pode ser em outra noite.
+  if (frequencia <= 1 || periodo === "semana") return client.status === "pending" ? 1 : 0;
   // O que: ciclo fechado = local encerrado ("done") com todas as passagens feitas (há visitas e o resto da divisão é 0).
   if (client.status === "done" && visitasNoPeriodo > 0 && passagensNoCiclo(visitasNoPeriodo, frequencia) === 0) return 0;
   return frequencia - passagensNoCiclo(visitasNoPeriodo, frequencia);
@@ -60,6 +61,62 @@ export function esperandoProximaVolta(client, visitasNoPeriodo) {
 export function listaOuRetornos(lista, clients, contarVisitas) {
   if (lista.length > 0) return lista;
   return clients.filter((client) => esperandoProximaVolta(client, contarVisitas(client)));
+}
+
+// O que: texto com o verbo concordando com o número: "Falta 1 volta" / "Faltam 3 voltas". Conceito: função pura de texto.
+// Por quê: antes aparecia "Faltam 1 volta" (errado). Passe o singular e o plural ("visita", "visitas"); o plural padrão é o singular + "s".
+export function faltaTexto(quantidade, singular, plural = `${singular}s`) {
+  return `${quantidade === 1 ? "Falta" : "Faltam"} ${quantidade} ${quantidade === 1 ? singular : plural}`;
+}
+
+// O que: diz se o cliente tem plano SEMANAL (MASTER, PLUS ou meta semanal própria). Conceito: função pura sobre a regra do plano.
+export function ehSemanal(client) {
+  return regraDoCliente(client).periodo === "semana";
+}
+
+// O que: quantas visitas o cliente SEMANAL ainda deve nesta semana (0 se não for semanal ou se a cota já foi feita).
+// Conceito: função pura. Por quê: conta pelas VISITAS gravadas na semana, não pelo status — o status continua "Concluído" de uma semana para a outra e não avisaria a visita nova.
+// "visitasNaSemana" é a contagem de visitas do período (para planos semanais, visitCountFor já conta a semana).
+export function visitasDaSemanaQueFaltam(client, visitasNaSemana) {
+  const { visitas, periodo } = regraDoCliente(client);
+  if (periodo !== "semana") return 0;
+  return Math.max(0, visitas - visitasNaSemana);
+}
+
+// O que: instante em que a semana atual termina = segunda-feira, 12h (a mesma virada do "dia da ronda").
+// Conceito: função pura de datas. Por quê: o plantão da noite de domingo passa da meia-noite e ainda pertence à semana que termina na segunda ao meio-dia.
+export function fimDaSemana(agora) {
+  const d = new Date(inicioDoPeriodo(agora, "semana"));
+  d.setDate(d.getDate() + 7);
+  return d.getTime() + RONDA_VIRADA_MS;
+}
+
+// O que: texto do prazo da semana e se já é "urgente" (faltam 48 horas ou menos). "restante" vem sem o "termina" para a fala usar.
+// Conceito: função pura. Por quê: o vigilante vê (e ouve) até quando precisa cumprir as visitas semanais.
+export function prazoDaSemana(agora) {
+  const horas = (fimDaSemana(agora) - agora) / 3600000;
+  // O que: o espaço entre o número e a unidade é um espaço "sem quebra" (\u00a0). Por quê: no celular o "h" não pode ficar sozinho na linha de baixo ("14 / h").
+  let restante;
+  if (horas < 1) restante = "em menos de 1 hora";
+  else if (horas < 24) restante = `em ${Math.floor(horas)}\u00a0h`;
+  else restante = `em ${Math.floor(horas / 24)}\u00a0${Math.floor(horas / 24) === 1 ? "dia" : "dias"}`;
+  return { restante, texto: `Até segunda-feira, 12h • termina ${restante}`, urgente: horas <= 48 };
+}
+
+// O que: resumo das visitas semanais da lista: quem deve visita, quanto falta no total e o prazo.
+// Conceito: função pura que junta as anteriores. Por quê: o painel, o aviso falado e o "Ouvir status" leem o MESMO resultado.
+// "contarVisitas" é a função que conta as visitas do período de um cliente (a mesma dos cards).
+export function resumoSemanal(clients, contarVisitas, agora) {
+  const semanais = clients.filter(ehSemanal);
+  const devendo = semanais
+    .map((client) => {
+      const exigidas = regraDoCliente(client).visitas;
+      const feitas = Math.min(contarVisitas(client), exigidas);
+      return { client, exigidas, feitas, faltam: exigidas - feitas };
+    })
+    .filter((item) => item.faltam > 0);
+  const total = devendo.reduce((soma, item) => soma + item.faltam, 0);
+  return { semanais, devendo, total, prazo: prazoDaSemana(agora) };
 }
 
 // O que: devolve o grupo do cliente (N1, N2...) ou "sem" quando ele não tem grupo.

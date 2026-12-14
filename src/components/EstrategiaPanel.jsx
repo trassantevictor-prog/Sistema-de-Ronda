@@ -1,7 +1,7 @@
 // O que: importa o estado da sanfona, dados fixos e funções de rota/estratégia. Conceito: Hook + módulos ES.
 import { useState } from "react";
 import { ESTRATEGIA_OPTIONS } from "../constants";
-import { concluidoDeVerdade, esperandoProximaVolta, grupoDoCliente, voltasQueFaltam } from "../utils/clientRules";
+import { concluidoDeVerdade, esperandoProximaVolta, faltaTexto, grupoDoCliente, voltasQueFaltam } from "../utils/clientRules";
 import { labelDoGrupo, nomeDaEstrategia } from "../utils/estrategia";
 import { openFullRoute, toFullAddress, toOrigin } from "../utils/maps";
 import RoteiroPorBairro from "./RoteiroPorBairro";
@@ -69,8 +69,8 @@ export default function EstrategiaPanel({ estrategia, clients, position, coorden
         {temEstrategia && retornos.length > 0 && (
           <p className="voltas-aviso" role="status">
             {modoRetorno
-              ? `Todos os locais já fizeram esta volta. Faltam ${voltasDoRetorno} ${voltasDoRetorno === 1 ? "volta" : "voltas"} em ${retornos.length} ${retornos.length === 1 ? "local" : "locais"}: hora de retornar.`
-              : `Depois desta volta, ${retornos.length} ${retornos.length === 1 ? "local precisa" : "locais precisam"} retornar (faltam ${voltasDoRetorno} ${voltasDoRetorno === 1 ? "volta" : "voltas"}).`}
+              ? `Todos os locais já fizeram esta volta. ${faltaTexto(voltasDoRetorno, "volta")} em ${retornos.length} ${retornos.length === 1 ? "local" : "locais"}: hora de retornar.`
+              : `Depois desta volta, ${retornos.length} ${retornos.length === 1 ? "local precisa" : "locais precisam"} retornar (${faltaTexto(voltasDoRetorno, "volta").toLowerCase()}).`}
           </p>
         )}
 

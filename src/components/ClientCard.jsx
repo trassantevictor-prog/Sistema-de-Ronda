@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { STATUS_LABELS, WARNING_MS } from "../constants";
-import { descricaoDaRegra, isExpired, passagensNoCiclo, regraDoCliente, voltasQueFaltam } from "../utils/clientRules";
+import { descricaoDaRegra, faltaTexto, isExpired, passagensNoCiclo, prazoDaSemana, regraDoCliente, visitasDaSemanaQueFaltam, voltasQueFaltam } from "../utils/clientRules";
 import { formatDate, formatTime } from "../utils/format";
 
 // O que: card de UM cliente: situação, voltas que faltam, observações, cronômetro e botões de ação — em estilo sanfona (accordion).
@@ -14,20 +14,27 @@ export default function ClientCard({ client, now, visitCountFor, comandoSanfona,
   const visitasHoje = visitCountFor ? visitCountFor(client) : 0;
   const rotuloPeriodo = periodo === "semana" ? "nesta semana" : "nesta ronda";
   const noCiclo = passagensNoCiclo(visitasHoje, frequencia);
-  // O que: quantas voltas ainda faltam (regra única, a mesma do painel, dos mapas e dos avisos). Se a passagem está em andamento, é o que falta DEPOIS dela.
+  // O que: quantas voltas DA RONDA ainda faltam (regra única, a mesma do painel, dos mapas e dos avisos). Se a passagem está em andamento, é o que falta DEPOIS dela. Nos planos semanais é 0.
   const faltam = voltasQueFaltam(client, visitasHoje);
-  const palavraVolta = faltam === 1 ? "volta" : "voltas";
-  // O que: ciclo completo = local encerrado com TODAS as passagens feitas (nenhuma volta faltando). Só vale para locais de mais de 1 passagem.
-  const cicloCompleto = frequencia > 1 && client.status === "done" && faltam === 0;
+  // O que: plano SEMANAL (MASTER, PLUS...): a cota vale pela semana. "faltamSemana" = visitas que ainda deve; "feitasSemana" = visitas já feitas (no máximo a cota).
+  // Por quê: conta pelas visitas gravadas na semana, não pelo status — o status continua "Concluído" quando a semana vira e não avisaria a visita nova.
+  const semanal = periodo === "semana";
+  const faltamSemana = visitasDaSemanaQueFaltam(client, visitasHoje);
+  const feitasSemana = Math.min(visitasHoje, frequencia);
+  const prazo = prazoDaSemana(now);
+  // O que: ciclo completo = local encerrado com TODAS as passagens feitas (nenhuma volta e nenhuma visita da semana faltando). Só vale para locais de mais de 1 passagem.
+  const cicloCompleto = frequencia > 1 && client.status === "done" && faltam === 0 && faltamSemana === 0;
   const cicloIncompleto = frequencia > 1 && !cicloCompleto;
-  // O que: "esperando a próxima volta" = encerrou esta passagem, mas ainda faltam voltas (precisa retornar).
+  // O que: "esperando a próxima volta" = encerrou esta passagem, mas ainda faltam voltas da ronda (precisa retornar).
   // Por quê: antes o selo mostrava "Concluído" depois da 1ª passagem de um VIP 4, e o vigilante achava que o local estava terminado.
   const esperandoVolta = frequencia > 1 && client.status === "done" && faltam > 0;
+  // O que: "esperando a semana" = encerrou, mas ainda deve visitas nesta semana (plano semanal). Por quê: PLUS/MASTER não podem aparecer como "Concluído" se a semana ainda cobra visita.
+  const esperandoSemana = client.status === "done" && faltamSemana > 0;
 
   // O que: controla se a sanfona deste card está aberta ou fechada. Conceito: cada card guarda o SEU booleano (estado local).
-  // Por quê: ao carregar a página, locais realmente concluídos começam fechados (lista mais compacta); pendentes, ativos e os que esperam a próxima volta, abertos.
+  // Por quê: ao carregar a página, locais realmente concluídos começam fechados (lista mais compacta); pendentes, ativos e os que esperam a próxima volta ou visita da semana, abertos.
   // Depois de um "Recolher/Expandir todos", um card que aparece só agora (ex.: ao trocar o filtro de grupo) já nasce no estado do último comando.
-  const [aberto, setAberto] = useState(comandoSanfona?.n > 0 ? comandoSanfona.aberto : client.status !== "done" || esperandoVolta);
+  const [aberto, setAberto] = useState(comandoSanfona?.n > 0 ? comandoSanfona.aberto : client.status !== "done" || esperandoVolta || esperandoSemana);
 
   // O que: reage ao botão geral ("Recolher todos" / "Expandir todos"). Conceito: useEffect que observa uma prop + useRef para lembrar o último comando já aplicado.
   // Por quê: o ref impede que o card refaça um comando antigo ao ser desenhado de novo; só um clique NOVO (n maior) muda o estado.
@@ -45,25 +52,42 @@ export default function ClientCard({ client, now, visitCountFor, comandoSanfona,
 
   // O que: selo (a "etiqueta" do canto do card). Quem encerrou só esta passagem ganha o selo "Faltam N" em vez de "Concluído".
   // Conceito: dois valores derivados (classe de cor + texto) escolhidos com ternário.
-  const seloClasse = esperandoVolta ? "volta" : client.status;
-  const seloTexto = esperandoVolta ? `Faltam ${faltam}` : STATUS_LABELS[client.status];
+  // Plano semanal que encerrou mas deve visitas: "Semana 1/2" (laranja). Plano por ronda com voltas faltando: "Faltam 3".
+  const seloClasse = esperandoVolta || esperandoSemana ? "volta" : client.status;
+  const seloTexto = esperandoSemana ? `Semana ${feitasSemana}/${frequencia}` : esperandoVolta ? `${faltam === 1 ? "Falta" : "Faltam"} ${faltam}` : STATUS_LABELS[client.status];
 
-  // O que: textos da faixa de voltas (só para locais de mais de 1 passagem). Conceito: variáveis preenchidas por if/else conforme a situação.
+  // O que: textos da faixa de voltas (locais de mais de 1 passagem OU de plano semanal). Conceito: variáveis preenchidas por if/else conforme a situação.
   // Por quê: a faixa fica fora da sanfona e usa letra GRANDE — de noite, na chuva, dá para ler de relance.
+  const mostraFaixa = frequencia > 1 || semanal;
   let voltasTom = "faltam";
-  let voltasTitulo = `Faltam ${faltam} ${palavraVolta}`;
+  let voltasTitulo = faltaTexto(faltam, "volta");
   let voltasDetalhe = `${noCiclo} de ${frequencia} passagens ${rotuloPeriodo}${esperandoVolta ? " • precisa retornar" : ""}`;
-  if (cicloCompleto) {
+  if (semanal) {
+    // O que: plano semanal. Em andamento: azul. Devendo visita: laranja (vermelho nas últimas 48 h da semana). Cota feita: verde.
+    if (isActive) {
+      voltasTom = "andamento";
+      voltasTitulo = `Visita ${feitasSemana} de ${frequencia} da semana`;
+      voltasDetalhe = faltamSemana > 0 ? `Depois desta, ${faltaTexto(faltamSemana, "visita").toLowerCase()} nesta semana` : "Esta é a última visita da semana";
+    } else if (faltamSemana > 0) {
+      voltasTom = prazo.urgente ? "urgente" : "faltam";
+      voltasTitulo = `${faltaTexto(faltamSemana, "visita")} nesta semana`;
+      voltasDetalhe = prazo.texto;
+    } else {
+      voltasTom = "completo";
+      voltasTitulo = "Semana em dia ✓";
+      voltasDetalhe = `${feitasSemana} de ${frequencia} ${frequencia === 1 ? "visita" : "visitas"} nesta semana`;
+    }
+  } else if (cicloCompleto) {
     voltasTom = "completo";
     voltasTitulo = "Completo ✓";
     voltasDetalhe = `${frequencia} de ${frequencia} passagens ${rotuloPeriodo}`;
   } else if (isActive) {
     voltasTom = "andamento";
     voltasTitulo = `Passagem ${noCiclo} de ${frequencia}`;
-    voltasDetalhe = `Depois desta, faltam ${faltam} ${palavraVolta}`;
+    voltasDetalhe = `Depois desta, ${faltaTexto(faltam, "volta").toLowerCase()}`;
   }
   // O que: bolinhas do progresso: ● feita, ○ que falta. Conceito: String.repeat. Por quê: de relance, sem ler número. Só até 8 passagens, para caber na linha.
-  const feitas = cicloCompleto ? frequencia : noCiclo;
+  const feitas = semanal ? feitasSemana : cicloCompleto ? frequencia : noCiclo;
   const pontos = frequencia <= 8 ? "●".repeat(feitas) + "○".repeat(frequencia - feitas) : "";
 
   // O que: texto do cronômetro conforme a situação.
@@ -103,8 +127,8 @@ export default function ClientCard({ client, now, visitCountFor, comandoSanfona,
         <span className="client-card__arrow" aria-hidden="true">{aberto ? "▼" : "►"}</span>
       </header>
 
-      {/* O que: faixa das voltas, FORA da sanfona (fica à vista mesmo com o card fechado). Conceito: renderização condicional (só locais de mais de 1 passagem). */}
-      {frequencia > 1 && (
+      {/* O que: faixa das voltas / visitas da semana, FORA da sanfona (fica à vista mesmo com o card fechado). Conceito: renderização condicional (só locais de mais de 1 passagem ou de plano semanal). */}
+      {mostraFaixa && (
         <div className={`voltas voltas--${voltasTom}`} role="status">
           {pontos && <span className="voltas__pontos" aria-hidden="true">{pontos}</span>}
           <div className="voltas__texto">
@@ -165,8 +189,8 @@ export default function ClientCard({ client, now, visitCountFor, comandoSanfona,
             </button>
           )}
           {client.status === "done" &&
-            (cicloIncompleto ? (
-              // O que: em locais de 4x, o verde chama a PRÓXIMA passagem em vez de deixar o local "encerrado".
+            (cicloIncompleto || esperandoSemana ? (
+              // O que: em locais de 4x (ou com visita da semana por fazer), o botão chama a PRÓXIMA passagem em vez de deixar o local "encerrado".
               <button type="button" className="btn btn--primary btn--small" onClick={() => onReopen(client)}>
                 → Próxima passagem
               </button>

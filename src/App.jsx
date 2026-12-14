@@ -16,6 +16,7 @@ import RoutePlanner from "./components/RoutePlanner";
 import SettingsPanel from "./components/SettingsPanel";
 import ShiftPanel from "./components/ShiftPanel";
 import StatsCards from "./components/StatsCards";
+import VisitasSemanais from "./components/VisitasSemanais";
 import Toasts from "./components/Toasts";
 
 // O que: importa configurações, Hooks próprios e funções puras. Por quê: o App só junta as peças; as regras vivem nesses arquivos.
@@ -31,7 +32,7 @@ import { useLocalStorage } from "./hooks/useLocalStorage";
 import { useNow } from "./hooks/useNow";
 import { useRonda } from "./hooks/useRonda";
 import { useShift } from "./hooks/useShift";
-import { concluidoDeVerdade, matchesFilter, matchesGrupo, matchesSearch, voltasQueFaltam } from "./utils/clientRules";
+import { concluidoDeVerdade, faltaTexto, matchesFilter, matchesGrupo, matchesSearch, resumoSemanal, voltasQueFaltam } from "./utils/clientRules";
 import { aplicarEstrategia, labelDoGrupo, nomeDaEstrategia, resumoDaEstrategia } from "./utils/estrategia";
 import { openDirections, toFullAddress, toOrigin } from "./utils/maps";
 // O que: fundo de radar (versão calma) e escudo da marca, os mesmos da tela de login. Conceito: componentes de apresentação reaproveitados.
@@ -123,7 +124,27 @@ export default function App() {
     // O que: "concluídos" só conta quem terminou TODAS as passagens; as voltas que faltam entram na fala. Por quê: o vigilante ouve se ainda precisa retornar.
     const concluidos = clientesDoPlantao.filter((client) => concluidoDeVerdade(client, ronda.visitCountFor(client))).length;
     const voltas = clientesDoPlantao.reduce((total, client) => total + voltasQueFaltam(client, ronda.visitCountFor(client)), 0);
-    notify(`Status da ronda: ${countBy("pending")} pendentes, ${countBy("active")} em atendimento e ${concluidos} concluídos. Faltam ${voltas} ${voltas === 1 ? "volta" : "voltas"}.`);
+    // O que: visitas dos planos semanais que ainda faltam nesta semana. Por quê: o vigilante ouve se alguma visita semanal ainda é cobrada.
+    const semana = resumoSemanal(clientesDoPlantao, ronda.visitCountFor, now);
+    const falaSemana = semana.total > 0 ? ` Visitas da semana: ${faltaTexto(semana.total, "visita").toLowerCase()}. A semana termina ${semana.prazo.restante}, segunda-feira ao meio-dia.` : "";
+    notify(`Status da ronda: ${countBy("pending")} pendentes, ${countBy("active")} em atendimento e ${concluidos} concluídos. ${voltas > 0 ? `${faltaTexto(voltas, "volta")}.` : "Nenhuma volta faltando."}${falaSemana}`);
+  };
+
+  // O que: avisa, na tela e por voz, as visitas dos planos semanais (MASTER, PLUS...) que ainda faltam nesta semana. Conceito: função que lê o resumo e dispara notify.
+  // Por quê: ao iniciar o plantão o vigilante já sabe que esta semana ainda tem visita semanal a fazer — e até quando. Nas últimas 48 h o aviso é "alert" (toca o alarme).
+  // A voz é enfileirada ({ enfileirar: true }) para não cortar o "Plantão iniciado".
+  const avisarSemanais = (lista) => {
+    const { devendo, total, prazo } = resumoSemanal(lista, ronda.visitCountFor, now);
+    if (total === 0) return;
+    const locais = `${devendo.length} ${devendo.length === 1 ? "local" : "locais"}`;
+    const nomes = devendo.slice(0, 5).map((item) => `${item.client.name}, ${item.faltam === 1 ? "uma visita" : `${item.faltam} visitas`}`);
+    const resto = devendo.length > 5 ? ` E mais ${devendo.length - 5}.` : "";
+    notify(
+      `Atenção: esta semana ${faltaTexto(total, "visita semanal", "visitas semanais").toLowerCase()} em ${locais}. ${prazo.texto}.`,
+      prazo.urgente ? "alert" : "info",
+      `Atenção. Esta semana ${faltaTexto(total, "visita semanal", "visitas semanais").toLowerCase()} em ${locais}. ${nomes.join(". ")}.${resto} A semana termina ${prazo.restante}, segunda-feira ao meio-dia.`,
+      { enfileirar: true }
+    );
   };
 
   // O que: abre o Google Maps até um local (cliente ou disparo), saindo da posição do GPS (se houver plantão ativo).
@@ -147,6 +168,8 @@ export default function App() {
     saveEstrategia(nova);
     if (estrategiaModal === "start") {
       shift.startShift(resumoDaEstrategia(nova));
+      // O que: depois de iniciar, avisa as visitas semanais pendentes dos grupos escolhidos (a estratégia nova ainda não está em "clientesDoPlantao").
+      avisarSemanais(aplicarEstrategia(ronda.clients, nova));
     } else {
       ronda.addHistory(`Estratégia do plantão atualizada. ${resumoDaEstrategia(nova)}`);
       notify("Estratégia do plantão atualizada.", "success");
@@ -212,6 +235,8 @@ export default function App() {
 
         {/* O que: cada componente recebe só o que precisa. Conceito: props (dados descem; eventos sobem por funções). */}
         <DisparosPanel disparos={disparos.abertos} clients={clientesDoPlantao} coordenadas={coordenadas} now={now} onNavigate={navigateTo} onVerify={verifyDisparo} onDiscard={discardDisparo} />
+        {/* O que: aviso das visitas semanais (MASTER, PLUS...) que ainda faltam nesta semana, com o prazo. Conceito: componente que só aparece se houver plano semanal. */}
+        <VisitasSemanais clients={clientesDoPlantao} now={now} visitCountFor={ronda.visitCountFor} position={shift.position} onNavigate={navigateTo} onArrive={setArrivalClient} />
         <StatsCards clients={clientesDoPlantao} now={now} visitCountFor={ronda.visitCountFor} />
         <SettingsPanel settings={settings} onToggle={toggleSetting} />
         <ShiftPanel

@@ -751,6 +751,102 @@ select:focus-visible {
   background: rgba(52, 211, 153, 0.1);
 }
 
+/* Última semana (48 h ou menos): faixa vermelha no card do cliente semanal. */
+.voltas--urgente {
+  color: #fda4af;
+  border-color: rgba(251, 113, 133, 0.9);
+  background: rgba(251, 113, 133, 0.14);
+}
+
+/* ---------- Visitas da semana (planos semanais: MASTER, PLUS...) ---------- */
+/* Painel laranja (vermelho nas últimas 48 h) com os clientes semanais que ainda devem visita. */
+.semana {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border: 2px solid rgba(251, 146, 60, 0.85);
+  background: rgba(251, 146, 60, 0.08);
+}
+
+.semana--urgente {
+  border-color: rgba(251, 113, 133, 0.95);
+  background: rgba(251, 113, 133, 0.1);
+}
+
+.semana h3 {
+  font-size: 1.35rem;
+  line-height: 1.2;
+}
+
+.semana__prazo {
+  color: #fdba74;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.semana--urgente .semana__prazo,
+.semana--urgente .eyebrow {
+  color: #fda4af;
+}
+
+.semana__lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.semana__item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  background: rgba(3, 7, 18, 0.55);
+  border: 1px solid rgba(251, 146, 60, 0.3);
+  border-radius: 10px;
+}
+
+.semana__info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.semana__info strong {
+  font-size: 1.05rem;
+}
+
+.semana__faltam {
+  color: #fdba74;
+  font-size: 1rem;
+  font-weight: 800;
+}
+
+.semana--urgente .semana__faltam {
+  color: #fda4af;
+}
+
+.semana__acoes {
+  display: flex;
+  gap: 8px;
+}
+
+/* Tudo em dia: uma linha verde, discreta. */
+.semana-ok {
+  padding: 8px 12px;
+  border: 1px solid rgba(52, 211, 153, 0.4);
+  border-radius: 10px;
+  background: rgba(52, 211, 153, 0.08);
+  color: var(--success);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
 /* Aviso do painel da estratégia: "Faltam N voltas: hora de retornar". */
 .voltas-aviso {
   padding: 12px;

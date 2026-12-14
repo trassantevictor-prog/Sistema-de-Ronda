@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { GRUPOS, HISTORY_LIMIT, TIMER_DURATION_MS } from "../constants";
 import { CLIENTES_EXEMPLO } from "../data/clientesExemplo";
 import { createClient } from "../utils/clientFactory";
-import { isExpired, mesmoPeriodo, passagensNoCiclo, regraDoCliente, voltasQueFaltam } from "../utils/clientRules";
+import { faltaTexto, isExpired, mesmoPeriodo, passagensNoCiclo, regraDoCliente, visitasDaSemanaQueFaltam, voltasQueFaltam } from "../utils/clientRules";
 import { createId } from "../utils/createId";
 import { supabase } from "../utils/supabaseClient";
 import { useLocalStorage } from "./useLocalStorage";
@@ -197,6 +197,7 @@ export function useRonda(now, notify, user) {
     const at = Date.now();
     // O que: regra do plano (ex.: VIP 3 = 3 por ronda; MASTER = 2 por semana). Por quê: define o tamanho do ciclo e o período da contagem.
     const { visitas: frequencia, periodo } = regraDoCliente(client);
+    const semanal = periodo === "semana";
     // O que: conta as visitas do PERÍODO (ronda ou semana) e descobre o número desta passagem DENTRO DO CICLO.
     // Por quê: depois da última, a contagem recomeça em 1; nunca mais aparece "passagem 8 de 4".
     const visitasNoPeriodo = visitas.filter((visita) => visita.local_id === client.id && mesmoPeriodo(visita.visitado_em, at, periodo)).length;
@@ -220,14 +221,21 @@ export function useRonda(now, notify, user) {
       });
     const detalhe = frequencia > 1 ? ` (passagem ${passagem} de ${frequencia})` : "";
     // O que: aviso das voltas que faltam DEPOIS desta passagem (só nas passagens que não fecham o ciclo). Por quê: o vigilante fica sabendo, na tela e por voz, que precisa retornar.
-    const depois = frequencia > 1 && !fechaCiclo ? ` Depois desta, faltam ${frequencia - passagem} ${frequencia - passagem === 1 ? "volta" : "voltas"}.` : "";
-    addHistory(`Chegada registrada em ${client.name} por ${method}${detalhe}.${fechaCiclo ? " Ciclo completo: local encerrado." : depois}`);
-    // O que: mensagem (tela) e fala (voz) mudam quando a passagem fecha o ciclo.
+    // Nos planos semanais o aviso fala em "visitas nesta semana" (não precisa voltar na mesma noite); nos de ronda, em "voltas".
+    const faltaDepois = frequencia - passagem;
+    const unidade = semanal ? ["visita", "visitas"] : ["volta", "voltas"];
+    const depois = frequencia > 1 && !fechaCiclo ? ` Depois desta, ${faltaTexto(faltaDepois, ...unidade).toLowerCase()}${semanal ? " nesta semana" : ""}.` : "";
+    addHistory(`Chegada registrada em ${client.name} por ${method}${detalhe}.${fechaCiclo ? (semanal ? " Semana em dia: visitas semanais completas." : " Ciclo completo: local encerrado.") : depois}`);
+    // O que: mensagem (tela) e fala (voz) mudam quando a passagem fecha o ciclo (ou completa a cota da semana).
     const mensagem = fechaCiclo
-      ? `Passagem ${passagem} de ${frequencia} confirmada: ${client.name} encerrado. Nova contagem de ${frequencia}x.`
+      ? semanal
+        ? `Visita ${passagem} de ${frequencia} da semana confirmada: ${client.name} encerrado. Semana em dia.`
+        : `Passagem ${passagem} de ${frequencia} confirmada: ${client.name} encerrado. Nova contagem de ${frequencia}x.`
       : `Chegada registrada: ${client.name}${detalhe}. Cronômetro de 1h30 iniciado.${depois}`;
     const fala = fechaCiclo
-      ? `Passagem ${passagem} de ${frequencia} confirmada em ${client.name}. Local encerrado. A contagem recomeça.`
+      ? semanal
+        ? `Visita ${passagem} de ${frequencia} da semana confirmada em ${client.name}. Semana em dia.`
+        : `Passagem ${passagem} de ${frequencia} confirmada em ${client.name}. Local encerrado. A contagem recomeça.`
       : `Chegada registrada em ${client.name}. Cronômetro de uma hora e trinta minutos iniciado.${depois}`;
     notify(mensagem, "success", fala);
   };
@@ -239,7 +247,11 @@ export function useRonda(now, notify, user) {
     const { visitas: frequencia } = regraDoCliente(client);
     const visitasNoPeriodo = visitCountFor(client);
     const faltam = voltasQueFaltam({ ...client, status: "done" }, visitasNoPeriodo);
-    const aviso = faltam > 0 ? ` Passagem ${passagensNoCiclo(visitasNoPeriodo, frequencia)} de ${frequencia}. Faltam ${faltam} ${faltam === 1 ? "volta" : "voltas"}: precisa retornar.` : "";
+    // O que: plano semanal: avisa quantas visitas ainda deve NESTA SEMANA (sem "precisa retornar": a próxima visita pode ser em outra noite).
+    const faltamSemana = visitasDaSemanaQueFaltam(client, visitasNoPeriodo);
+    const avisoSemana = faltamSemana > 0 ? ` Visita ${Math.min(visitasNoPeriodo, frequencia)} de ${frequencia} da semana. ${faltaTexto(faltamSemana, "visita")} nesta semana.` : "";
+    const avisoRonda = faltam > 0 ? ` Passagem ${passagensNoCiclo(visitasNoPeriodo, frequencia)} de ${frequencia}. ${faltaTexto(faltam, "volta")}: precisa retornar.` : "";
+    const aviso = avisoRonda || avisoSemana;
     updateClient(client.id, { status: "done", ...TIMER_OFF });
     addHistory(`Atendimento concluído em ${client.name}.${aviso}`, "success");
     notify(`Atendimento concluído: ${client.name}.${aviso}`, "success", `Atendimento concluído em ${client.name}.${aviso}`);
