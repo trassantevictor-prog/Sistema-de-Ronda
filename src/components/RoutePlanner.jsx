@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { BASES } from "../data/bases";
 import { useNearby } from "../hooks/useNearby";
-import { listaOuRetornos } from "../utils/clientRules";
+import { listaOuRetornos, precisaVisitaHoje } from "../utils/clientRules";
 import { openDirections, openFullRoute, toFullAddress, toOrigin } from "../utils/maps";
 import NearbyResult from "./NearbyResult";
 
@@ -24,12 +24,13 @@ export default function RoutePlanner({ clients, position, visitCountFor }) {
 
   // O que: valores derivados (calculados a cada renderização a partir das props).
   const origin = toOrigin(position);
-  // O que: locais para o mapa = os que ainda não foram encerrados; se TODOS estiverem encerrados mas faltarem voltas, usa os que esperam a próxima volta.
-  // Por quê: antes, com todos "concluídos", os botões do mapa ficavam sem clique e o vigilante não conseguia abrir a rota das voltas que faltavam.
+  // O que: locais para o mapa = os que ainda precisam de visita nesta ronda (pendentes + planos semanais que ainda devem visita); se não sobrou nenhum mas faltam voltas, usa os que esperam a próxima volta.
+  // Por quê: a visita feita (também pelo painel "Visitas da semana") sai do mapa na hora, e com todos "concluídos" os botões do mapa não travam: o vigilante abre a rota das voltas que faltam.
+  const contar = visitCountFor ?? (() => 0);
   const aVisitar = listaOuRetornos(
-    clients.filter((client) => client.status !== "done"),
+    clients.filter((client) => precisaVisitaHoje(client, contar(client), contar(client, "ronda"))),
     clients,
-    visitCountFor ?? (() => 0)
+    contar
   );
   const pendingPlaces = aVisitar.map((client) => ({ label: client.name, address: toFullAddress(client.address) }));
   const hasPending = pendingPlaces.length > 0;

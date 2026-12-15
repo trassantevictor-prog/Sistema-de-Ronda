@@ -1,7 +1,7 @@
 // O que: importa o estado da sanfona, dados fixos e funções de rota/estratégia. Conceito: Hook + módulos ES.
 import { useState } from "react";
 import { ESTRATEGIA_OPTIONS } from "../constants";
-import { concluidoDeVerdade, esperandoProximaVolta, faltaTexto, grupoDoCliente, voltasQueFaltam } from "../utils/clientRules";
+import { concluidoHoje, ehSemanal, esperandoProximaVolta, faltaTexto, grupoDoCliente, precisaVisitaHoje, visitasDaSemanaQueFaltam, voltasQueFaltam } from "../utils/clientRules";
 import { labelDoGrupo, nomeDaEstrategia } from "../utils/estrategia";
 import { openFullRoute, toFullAddress, toOrigin } from "../utils/maps";
 import RoteiroPorBairro from "./RoteiroPorBairro";
@@ -21,7 +21,11 @@ export default function EstrategiaPanel({ estrategia, clients, position, coorden
   const modoAtual = ESTRATEGIA_OPTIONS.find((item) => item.value === estrategia.modo);
   // O que: conta as visitas do período de um cliente (0 se a função não vier). Por quê: sem ela, nada quebra.
   const contar = (client) => (visitCountFor ? visitCountFor(client) : 0);
-  const pendentes = clients.filter((client) => client.status === "pending");
+  // O que: o mesmo, mas só das visitas desta RONDA. Por quê: o plano semanal já visitado hoje sai da rota de hoje.
+  const contarNaRonda = (client) => (visitCountFor ? visitCountFor(client, "ronda") : 0);
+  // O que: os locais a visitar nesta ronda = pendentes + planos semanais (MASTER, PLUS...) que ainda devem visita na semana e não foram visitados hoje.
+  // Por quê: a rota se atualiza sozinha: quem acabou de ser visitado (também pelo painel "Visitas da semana") sai da lista, do mapa e dos botões de rota.
+  const pendentes = clients.filter((client) => precisaVisitaHoje(client, contar(client), contarNaRonda(client)));
   // O que: locais que encerraram esta passagem mas ainda têm voltas a fazer (precisam retornar).
   const retornos = clients.filter((client) => esperandoProximaVolta(client, contar(client)));
   // O que: "modo retorno" = não sobrou nenhum pendente, mas ainda faltam voltas. Conceito: valor derivado (booleano).
@@ -83,6 +87,8 @@ export default function EstrategiaPanel({ estrategia, clients, position, coorden
                 {proxima.name} <span className="badge badge--grupo">{labelDoGrupo(grupoDoCliente(proxima))}</span>
               </span>
               <p className="muted">{proxima.address}</p>
+              {/* O que: avisa que a parada é uma visita da semana (o status do cliente pode estar "Concluído" de outra noite). */}
+              {ehSemanal(proxima) && <p className="hint">Visita da semana: {faltaTexto(visitasDaSemanaQueFaltam(proxima, contar(proxima)), "visita").toLowerCase()}</p>}
               <div className="row">
                 <button type="button" className="btn btn--small" onClick={() => onNavigate(proxima)}>
                   🧭 Traçar trajeto
@@ -108,8 +114,8 @@ export default function EstrategiaPanel({ estrategia, clients, position, coorden
             const doGrupo = clients.filter((client) => grupoDoCliente(client) === valor);
             // O que: os locais deste grupo a visitar agora (mesma regra do painel: pendentes ou, no modo retorno, quem espera a próxima volta).
             const faltam = aVisitar.filter((client) => grupoDoCliente(client) === valor);
-            // O que: "concluído" só conta quem terminou TODAS as passagens. Por quê: antes contava quem encerrou só a 1ª de um VIP 4.
-            const feitos = doGrupo.filter((client) => concluidoDeVerdade(client, contar(client))).length;
+            // O que: "concluído" só conta quem terminou TODAS as passagens e não precisa mais de visita hoje. Por quê: o semanal que ainda deve visita é pendente, não concluído.
+            const feitos = doGrupo.filter((client) => concluidoHoje(client, contar(client), contarNaRonda(client))).length;
             return (
               <div key={valor} className="rota-grupo">
                 <div>

@@ -763,7 +763,7 @@ select:focus-visible {
 .semana {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 0;
   border: 2px solid rgba(251, 146, 60, 0.85);
   background: rgba(251, 146, 60, 0.08);
 }
@@ -776,6 +776,30 @@ select:focus-visible {
 .semana h3 {
   font-size: 1.35rem;
   line-height: 1.2;
+}
+
+/* Cabeçalho da sanfona: título à esquerda, seta à direita. */
+.semana__cabecalho {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.semana__cabecalho > div {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* Conteúdo da sanfona (a folga de cima fica aqui dentro para sumir junto quando fecha). */
+.semana__corpo {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 10px;
 }
 
 .semana__prazo {

@@ -285,8 +285,9 @@ export function useRonda(now, notify, user) {
   const clearHistory = () => setHistory([]);
 
   // O que: conta as visitas do PERÍODO do cliente (ronda atual ou semana atual, conforme o plano). Por quê: VIP zera a cada ronda; MASTER zera a cada semana.
-  const visitCountFor = (client) => {
-    const { periodo } = regraDoCliente(client);
+  // O 2º parâmetro (opcional) força o período: visitCountFor(client, "ronda") conta só as visitas desta ronda, mesmo num plano semanal. Por quê: o semanal já visitado HOJE sai da rota de hoje.
+  const visitCountFor = (client, periodoForcado) => {
+    const periodo = periodoForcado === "ronda" || periodoForcado === "semana" ? periodoForcado : regraDoCliente(client).periodo;
     return visitas.filter((visita) => visita.local_id === client.id && mesmoPeriodo(visita.visitado_em, now, periodo)).length;
   };
 

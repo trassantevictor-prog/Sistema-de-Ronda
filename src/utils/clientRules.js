@@ -26,11 +26,12 @@ export function matchesSearch(client, query) {
 }
 
 // O que: diz se o cliente passa pelo filtro escolhido (todos, pendentes, em atendimento, concluídos, faltam voltas, com alerta).
-// Conceito: função pura. Por quê: "alert", "done" e "volta" não são só o status guardado — dependem de quantas voltas faltam; os demais comparam direto com o status.
-// O 4º parâmetro é a contagem de visitas do período (padrão 0, para quem chama sem ele).
-export function matchesFilter(client, filter, now, visitasNoPeriodo = 0) {
+// Conceito: função pura. Por quê: "pending", "alert", "done" e "volta" não são só o status guardado — dependem de quantas voltas faltam e das visitas da semana; os demais comparam direto com o status.
+// O 4º parâmetro é a contagem de visitas do período e o 5º a das visitas desta RONDA (padrão 0, para quem chama sem eles).
+export function matchesFilter(client, filter, now, visitasNoPeriodo = 0, visitasNaRonda = 0) {
   if (filter === "alert") return isExpired(client, now);
-  if (filter === "done") return concluidoDeVerdade(client, visitasNoPeriodo);
+  if (filter === "pending") return precisaVisitaHoje(client, visitasNoPeriodo, visitasNaRonda);
+  if (filter === "done") return concluidoHoje(client, visitasNoPeriodo, visitasNaRonda);
   if (filter === "volta") return esperandoProximaVolta(client, visitasNoPeriodo);
   return filter === "all" || client.status === filter;
 }
@@ -59,6 +60,22 @@ export function voltasQueFaltam(client, visitasNoPeriodo) {
 // Por quê: antes, encerrar a 1ª passagem de um VIP 4 já aparecia como "Concluído", e o vigilante achava que tinha acabado.
 export function concluidoDeVerdade(client, visitasNoPeriodo) {
   return client.status === "done" && voltasQueFaltam(client, visitasNoPeriodo) === 0;
+}
+
+// O que: diz se o cliente ainda precisa de visita NESTA RONDA, isto é, se entra na rota de hoje (estratégia, mapas, próxima parada).
+// Conceito: função pura. Por quê: plano por ronda = está "pendente". Plano SEMANAL (MASTER, PLUS...) = ainda deve visita na semana E não foi visitado nesta ronda E não está em atendimento.
+// Assim a visita feita sai da rota na mesma hora, e o semanal que ficou "Concluído" na semana passada volta a entrar.
+// "visitasNoPeriodo" = visitas do período do plano (ronda ou semana); "visitasNaRonda" = visitas só desta ronda.
+export function precisaVisitaHoje(client, visitasNoPeriodo, visitasNaRonda = 0) {
+  if (client.status === "active") return false;
+  if (!ehSemanal(client)) return client.status === "pending";
+  return visitasDaSemanaQueFaltam(client, visitasNoPeriodo) > 0 && visitasNaRonda === 0;
+}
+
+// O que: "concluído hoje" = encerrou todas as passagens E não precisa mais de visita nesta ronda.
+// Por quê: o semanal "Concluído" da semana passada que ainda deve visita NÃO conta como concluído; já o que acabou de ser visitado hoje conta.
+export function concluidoHoje(client, visitasNoPeriodo, visitasNaRonda = 0) {
+  return concluidoDeVerdade(client, visitasNoPeriodo) && !precisaVisitaHoje(client, visitasNoPeriodo, visitasNaRonda);
 }
 
 // O que: "esperando a próxima volta" = encerrou esta passagem, mas ainda faltam voltas (precisa retornar).

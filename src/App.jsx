@@ -32,7 +32,7 @@ import { useLocalStorage } from "./hooks/useLocalStorage";
 import { useNow } from "./hooks/useNow";
 import { useRonda } from "./hooks/useRonda";
 import { useShift } from "./hooks/useShift";
-import { concluidoDeVerdade, faltaTexto, matchesFilter, matchesGrupo, matchesSearch, resumoSemanal, voltasQueFaltam } from "./utils/clientRules";
+import { concluidoHoje, faltaTexto, matchesFilter, matchesGrupo, matchesSearch, precisaVisitaHoje, resumoSemanal, voltasQueFaltam } from "./utils/clientRules";
 import { aplicarEstrategia, labelDoGrupo, nomeDaEstrategia, resumoDaEstrategia } from "./utils/estrategia";
 import { openDirections, toFullAddress, toOrigin } from "./utils/maps";
 // O que: fundo de radar (versão calma) e escudo da marca, os mesmos da tela de login. Conceito: componentes de apresentação reaproveitados.
@@ -103,7 +103,7 @@ export default function App() {
 
   // O que: lista que aparece na tela = clientes que passam na busca E no filtro.
   // Conceito: estado derivado (calculado a cada render, não guardado). Por quê: nunca fica desatualizada em relação aos dados.
-  const visibleClients = baseDaLista.filter((client) => matchesSearch(client, search) && matchesFilter(client, filter, now, ronda.visitCountFor(client)) && matchesGrupo(client, grupoEfetivo));
+  const visibleClients = baseDaLista.filter((client) => matchesSearch(client, search) && matchesFilter(client, filter, now, ronda.visitCountFor(client), ronda.visitCountFor(client, "ronda")) && matchesGrupo(client, grupoEfetivo));
 
   // O que: coordenadas dos endereços, descobertas em segundo plano enquanto há plantão ou disparo em aberto. Conceito: Hook que devolve { pontos, buscando, erro }.
   // Por quê: "mais perto por bairro" e "clientes perto do disparo" precisam de coordenadas; descobrindo antes, a resposta aparece na hora. Os disparos vão PRIMEIRO na fila (são urgentes).
@@ -121,13 +121,15 @@ export default function App() {
   // O que: fala (e mostra) o resumo da ronda. Por quê: o vigilante ouve o andamento sem olhar o celular.
   const speakStatus = () => {
     const countBy = (status) => clientesDoPlantao.filter((client) => client.status === status).length;
-    // O que: "concluídos" só conta quem terminou TODAS as passagens; as voltas que faltam entram na fala. Por quê: o vigilante ouve se ainda precisa retornar.
-    const concluidos = clientesDoPlantao.filter((client) => concluidoDeVerdade(client, ronda.visitCountFor(client))).length;
+    // O que: "pendentes" = quem ainda precisa de visita nesta ronda (inclui o plano semanal que ainda deve visita) e "concluídos" = quem terminou TODAS as passagens e não precisa mais de visita hoje; as voltas que faltam entram na fala.
+    // Por quê: o vigilante ouve se ainda precisa retornar, com os mesmos números do painel.
+    const pendentes = clientesDoPlantao.filter((client) => precisaVisitaHoje(client, ronda.visitCountFor(client), ronda.visitCountFor(client, "ronda"))).length;
+    const concluidos = clientesDoPlantao.filter((client) => concluidoHoje(client, ronda.visitCountFor(client), ronda.visitCountFor(client, "ronda"))).length;
     const voltas = clientesDoPlantao.reduce((total, client) => total + voltasQueFaltam(client, ronda.visitCountFor(client)), 0);
     // O que: visitas dos planos semanais que ainda faltam nesta semana. Por quê: o vigilante ouve se alguma visita semanal ainda é cobrada.
     const semana = resumoSemanal(clientesDoPlantao, ronda.visitCountFor, now);
     const falaSemana = semana.total > 0 ? ` Visitas da semana: ${faltaTexto(semana.total, "visita").toLowerCase()}. A semana termina ${semana.prazo.restante}, segunda-feira ao meio-dia.` : "";
-    notify(`Status da ronda: ${countBy("pending")} pendentes, ${countBy("active")} em atendimento e ${concluidos} concluídos. ${voltas > 0 ? `${faltaTexto(voltas, "volta")}.` : "Nenhuma volta faltando."}${falaSemana}`);
+    notify(`Status da ronda: ${pendentes} pendentes, ${countBy("active")} em atendimento e ${concluidos} concluídos. ${voltas > 0 ? `${faltaTexto(voltas, "volta")}.` : "Nenhuma volta faltando."}${falaSemana}`);
   };
 
   // O que: avisa, na tela e por voz, as visitas dos planos semanais (MASTER, PLUS...) que ainda faltam nesta semana. Conceito: função que lê o resumo e dispara notify.
