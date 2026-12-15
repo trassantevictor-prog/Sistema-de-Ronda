@@ -3,7 +3,7 @@
 //   Conceito → conceito do React envolvido ("JS puro" quando não é React)
 //   Por quê  → como isso resolve o problema do Sistema de Ronda
 
-// O que: tempo limite de cada atendimento (1h30 em milissegundos).
+// O que: tempo do cronômetro entre uma passagem e a PRÓXIMA (1h30 em milissegundos). Ele começa quando o atendimento é encerrado, não durante o atendimento.
 // Conceito: JS puro (constante nomeada). Por quê: evita "número mágico" espalhado; para mudar o prazo, edita-se só aqui.
 export const TIMER_DURATION_MS = 90 * 60 * 1000;
 

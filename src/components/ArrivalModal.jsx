@@ -37,7 +37,7 @@ export default function ArrivalModal({ client, onConfirm, onClose }) {
   const toggleVideo = (label) =>
     setVideosFeitos((current) => (current.includes(label) ? current.filter((item) => item !== label) : [...current, label]));
 
-  // O que: confirma a chegada (o App inicia o cronômetro e registra a visita) e fecha a janela.
+  // O que: confirma a chegada (o App registra a visita; o cronômetro da próxima volta só começa ao encerrar a passagem) e fecha a janela.
   const handleConfirm = () => {
     onConfirm(client, temChecklist ? "Vídeo" : method, fileName, temChecklist ? videosFeitos : []);
     onClose();

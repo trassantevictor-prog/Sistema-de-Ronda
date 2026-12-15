@@ -1,10 +1,21 @@
 // O que: importa a regra dos planos e o deslocamento que define o "dia da ronda". Conceito: módulos ES.
-import { PLANOS, RONDA_VIRADA_MS, SEM_GRUPO } from "../constants";
+import { PLANOS, RONDA_VIRADA_MS, SEM_GRUPO, TIMER_DURATION_MS } from "../constants";
 
-// O que: diz se o cronômetro de um cliente já estourou.
-// Conceito: função pura que recebe o "agora" como parâmetro. Por quê: o mesmo cálculo serve para estatísticas, filtro, cor do card e aviso.
+// O que: devolve o cronômetro da PRÓXIMA volta do cliente, ou null se não há nenhum valendo.
+// Conceito: função pura que recebe o "agora" como parâmetro. Por quê: o cronômetro NÃO roda durante o atendimento: ele nasce quando o vigilante encerra uma passagem e ainda falta volta NA RONDA.
+// Planos semanais (MASTER, PLUS, meta semanal) não têm cronômetro: o prazo deles é o painel "Visitas da semana".
+// Só vale dentro da mesma ronda: um cronômetro de ontem não acusa "hora da próxima volta" hoje.
+export function cronometroDaVolta(client, now) {
+  if (client.status === "active" || client.timerEnd == null) return null;
+  if (regraDoCliente(client).periodo === "semana") return null;
+  if (!mesmoPeriodo(client.timerEnd - TIMER_DURATION_MS, now, "ronda")) return null;
+  return { restante: client.timerEnd - now, vencido: client.timerEnd <= now };
+}
+
+// O que: diz se o cronômetro da próxima volta já chegou a zero (está na hora de retornar).
+// Conceito: função pura. Por quê: o mesmo cálculo serve para estatísticas, filtro, cor do card e aviso.
 export function isExpired(client, now) {
-  return client.status === "active" && client.timerEnd !== null && client.timerEnd <= now;
+  return cronometroDaVolta(client, now)?.vencido === true;
 }
 
 // O que: diz se o texto buscado aparece no nome, endereço ou observações do cliente.

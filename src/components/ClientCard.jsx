@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { STATUS_LABELS, WARNING_MS } from "../constants";
-import { descricaoDaRegra, faltaTexto, isExpired, passagensNoCiclo, prazoDaSemana, regraDoCliente, visitasDaSemanaQueFaltam, voltasQueFaltam } from "../utils/clientRules";
+import { cronometroDaVolta, descricaoDaRegra, faltaTexto, isExpired, passagensNoCiclo, prazoDaSemana, regraDoCliente, visitasDaSemanaQueFaltam, voltasQueFaltam } from "../utils/clientRules";
 import { formatDate, formatTime } from "../utils/format";
 
 // O que: card de UM cliente: situação, voltas que faltam, observações, cronômetro e botões de ação — em estilo sanfona (accordion).
@@ -46,9 +46,10 @@ export default function ClientCard({ client, now, visitCountFor, comandoSanfona,
   }, [comandoSanfona]);
 
   // O que: valores derivados do cliente e da hora atual. Conceito: cálculo durante a renderização (sem useState).
-  const expired = isExpired(client, now);
   const isActive = client.status === "active";
-  const remaining = isActive ? client.timerEnd - now : 0;
+  // O que: cronômetro da PRÓXIMA volta (ou visita): null enquanto não há nenhum valendo. Por quê: ele não roda durante o atendimento, só depois de encerrar a passagem.
+  const cronometro = cronometroDaVolta(client, now);
+  const expired = isExpired(client, now);
 
   // O que: selo (a "etiqueta" do canto do card). Quem encerrou só esta passagem ganha o selo "Faltam N" em vez de "Concluído".
   // Conceito: dois valores derivados (classe de cor + texto) escolhidos com ternário.
@@ -90,13 +91,22 @@ export default function ClientCard({ client, now, visitCountFor, comandoSanfona,
   const feitas = semanal ? feitasSemana : cicloCompleto ? frequencia : noCiclo;
   const pontos = frequencia <= 8 ? "●".repeat(feitas) + "○".repeat(frequencia - feitas) : "";
 
-  // O que: texto do cronômetro conforme a situação.
+  // O que: só local de MAIS de 1 passagem POR RONDA tem cronômetro. Por quê: VIP de 1 volta não tem próxima volta para esperar, e os planos semanais (MASTER, PLUS...) usam o painel "Visitas da semana".
+  const temCronometro = frequencia > 1 && !semanal;
+  // O que: rótulo e texto do cronômetro conforme a situação. Contando: "PRÓXIMA VOLTA EM 01:29:59". Em atendimento: parado, avisando que ele começa ao encerrar a passagem.
+  let timerRotulo = "CRONÔMETRO";
   let timerText = "Não iniciado";
-  if (isActive) timerText = formatTime(remaining);
-  if (client.status === "done") timerText = "Finalizado";
+  if (cronometro) {
+    timerRotulo = "PRÓXIMA VOLTA EM";
+    timerText = formatTime(cronometro.restante);
+  } else if (isActive) {
+    timerText = "Começa ao encerrar";
+  } else if (client.status === "done" && !esperandoVolta) {
+    timerText = "Finalizado";
+  }
 
   // O que: classe de cor do cronômetro: vermelho vencido, amarelo quando faltam menos de 15 min.
-  const timerTone = expired ? "expired" : isActive && remaining < WARNING_MS ? "warning" : "";
+  const timerTone = expired ? "expired" : cronometro && cronometro.restante < WARNING_MS ? "warning" : "";
 
   // O que: pede o nome do colega e, se informado, repassa ao App.
   const handleColleague = () => {
@@ -157,12 +167,15 @@ export default function ClientCard({ client, now, visitCountFor, comandoSanfona,
         {client.notes && <p className="muted">{client.notes}</p>}
         {client.requiredEvidence.length > 0 && <p className="hint">Comprovantes previstos: {client.requiredEvidence.join(" + ")}</p>}
 
-        {/* O que: cronômetro. Em andamento, o tempo aparece GRANDE; parado ("Não iniciado" / "Finalizado"), vira uma linha pequena. Conceito: classe extra só quando não está ativo. */}
-        <div className={`timer-box ${isActive ? "" : "timer-box--parado"}`}>
-          <p className="muted">CRONÔMETRO • limite de 1h30</p>
-          <p className={`timer timer--${timerTone}`}>{timerText}</p>
-          {expired && <p className="timer__alert">⚠ Tempo esgotado</p>}
-        </div>
+        {/* O que: cronômetro da próxima volta. Contando, o tempo aparece GRANDE; parado ("Não iniciado" / "Começa ao encerrar" / "Finalizado"), vira uma linha pequena. Conceito: renderização condicional + classe extra. */}
+        {/* Por quê: local de 1 volta não tem cronômetro (nada a esperar), então a caixa nem aparece. */}
+        {temCronometro && (
+          <div className={`timer-box ${cronometro ? "" : "timer-box--parado"}`}>
+            <p className="muted">{timerRotulo}</p>
+            <p className={`timer timer--${timerTone}`}>{timerText}</p>
+            {expired && <p className="timer__alert">⚠ Hora da próxima volta</p>}
+          </div>
+        )}
 
         {client.arrival && (
           <p className="muted">

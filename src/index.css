@@ -659,7 +659,7 @@ select:focus-visible {
   letter-spacing: 0.04em;
 }
 
-/* Cronômetro parado ("Não iniciado" / "Finalizado"): uma linha pequena. O tempo GRANDE fica só para o cronômetro em andamento. */
+/* Cronômetro parado ("Não iniciado" / "Começa ao encerrar" / "Finalizado"): uma linha pequena. O tempo GRANDE fica só para o cronômetro da próxima volta contando. */
 .timer-box--parado {
   display: flex;
   align-items: baseline;

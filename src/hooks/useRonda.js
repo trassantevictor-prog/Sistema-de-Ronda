@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { GRUPOS, HISTORY_LIMIT, TIMER_DURATION_MS } from "../constants";
 import { CLIENTES_EXEMPLO } from "../data/clientesExemplo";
 import { createClient } from "../utils/clientFactory";
-import { faltaTexto, isExpired, mesmoPeriodo, passagensNoCiclo, regraDoCliente, visitasDaSemanaQueFaltam, voltasQueFaltam } from "../utils/clientRules";
+import { cronometroDaVolta, faltaTexto, isExpired, mesmoPeriodo, passagensNoCiclo, regraDoCliente, visitasDaSemanaQueFaltam, voltasQueFaltam } from "../utils/clientRules";
 import { createId } from "../utils/createId";
 import { supabase } from "../utils/supabaseClient";
 import { useLocalStorage } from "./useLocalStorage";
@@ -133,7 +133,7 @@ export function useRonda(now, notify, user) {
     }
   };
 
-  // O que: vigia os cronômetros e avisa quando o tempo de 1h30 acaba.
+  // O que: vigia os cronômetros da PRÓXIMA volta (ou visita) e avisa, na tela e por voz, quando o 1h30 acaba: está na hora de retornar.
   useEffect(() => {
     const expired = clients.filter((client) => isExpired(client, now) && !client.alertSent);
     if (expired.length === 0) return;
@@ -141,8 +141,8 @@ export function useRonda(now, notify, user) {
       current.map((client) => (expired.some((item) => item.id === client.id) ? { ...client, alertSent: true } : client)),
     );
     expired.forEach((client) => {
-      addHistory(`Tempo esgotado para ${client.name}.`, "alert");
-      notify(`Tempo esgotado: ${client.name}.`, "alert", `Atenção. O tempo de uma hora e trinta minutos terminou para ${client.name}.`);
+      addHistory(`Hora da próxima volta em ${client.name}.`, "alert");
+      notify(`Hora da próxima volta: ${client.name}.`, "alert", `Atenção. Passou uma hora e trinta minutos. Está na hora da próxima volta em ${client.name}.`);
     });
   }, [clients, now, setClients, addHistory, notify]);
 
@@ -191,7 +191,7 @@ export function useRonda(now, notify, user) {
     addHistory(`Cliente ${client.name} excluído.`);
   };
 
-  // O que: registra a chegada, inicia o cronômetro de 1h30 E grava a visita na tabela "visitas".
+  // O que: registra a chegada E grava a visita na tabela "visitas". O cronômetro NÃO roda durante o atendimento: ele só começa quando a passagem é encerrada (finishClient).
   // Nos locais com checklist (ex.: um prédio com várias câmeras a conferir), guarda também quais vídeos foram confirmados nesta passagem.
   const registerArrival = (client, method, fileName, videos = []) => {
     const at = Date.now();
@@ -206,8 +206,9 @@ export function useRonda(now, notify, user) {
     // Por quê: confirmar a 4ª passagem já encerra o local, sem esperar o cronômetro nem apertar "Concluir".
     const fechaCiclo = frequencia > 1 && passagem === frequencia;
     updateClient(client.id, {
-      // O que: última passagem → "done" sem cronômetro; as demais → "active" com o cronômetro de 1h30.
-      ...(fechaCiclo ? { status: "done", ...TIMER_OFF } : { status: "active", timerEnd: at + TIMER_DURATION_MS, alertSent: false }),
+      // O que: última passagem → "done"; as demais → "active" (em atendimento). Nos dois casos o cronômetro da volta anterior é desligado: o vigilante já chegou.
+      status: fechaCiclo ? "done" : "active",
+      ...TIMER_OFF,
       arrival: { method, at, fileName: fileName || null, videos },
     });
     const visitadoEm = new Date(at).toISOString();
@@ -231,16 +232,17 @@ export function useRonda(now, notify, user) {
       ? semanal
         ? `Visita ${passagem} de ${frequencia} da semana confirmada: ${client.name} encerrado. Semana em dia.`
         : `Passagem ${passagem} de ${frequencia} confirmada: ${client.name} encerrado. Nova contagem de ${frequencia}x.`
-      : `Chegada registrada: ${client.name}${detalhe}. Cronômetro de 1h30 iniciado.${depois}`;
+      : `Chegada registrada: ${client.name}${detalhe}.${depois}`;
     const fala = fechaCiclo
       ? semanal
         ? `Visita ${passagem} de ${frequencia} da semana confirmada em ${client.name}. Semana em dia.`
         : `Passagem ${passagem} de ${frequencia} confirmada em ${client.name}. Local encerrado. A contagem recomeça.`
-      : `Chegada registrada em ${client.name}. Cronômetro de uma hora e trinta minutos iniciado.${depois}`;
+      : `Chegada registrada em ${client.name}.${depois}`;
     notify(mensagem, "success", fala);
   };
 
-  // O que: encerra ESTA passagem e para o cronômetro. Por quê: em locais de 4x, concluir uma passagem não fecha o ciclo do dia.
+  // O que: encerra ESTA passagem e, se ainda falta volta NA RONDA, INICIA o cronômetro de 1h30 da próxima. Por quê: o tempo conta a partir do fim do atendimento, não durante ele.
+  // Não têm cronômetro: locais de 1 volta, a última passagem de qualquer local e os planos semanais (MASTER, PLUS...), que usam o painel "Visitas da semana".
   // Conceito: a visita já foi contada na chegada, então a conta das voltas que faltam usa o status "done" simulado ({ ...client, status: "done" }).
   // Por quê: ao encerrar a 1ª passagem de um VIP 4, o aviso diz "Faltam 3 voltas: precisa retornar" — antes só dizia "concluído".
   const finishClient = (client) => {
@@ -252,14 +254,22 @@ export function useRonda(now, notify, user) {
     const avisoSemana = faltamSemana > 0 ? ` Visita ${Math.min(visitasNoPeriodo, frequencia)} de ${frequencia} da semana. ${faltaTexto(faltamSemana, "visita")} nesta semana.` : "";
     const avisoRonda = faltam > 0 ? ` Passagem ${passagensNoCiclo(visitasNoPeriodo, frequencia)} de ${frequencia}. ${faltaTexto(faltam, "volta")}: precisa retornar.` : "";
     const aviso = avisoRonda || avisoSemana;
-    updateClient(client.id, { status: "done", ...TIMER_OFF });
-    addHistory(`Atendimento concluído em ${client.name}.${aviso}`, "success");
-    notify(`Atendimento concluído: ${client.name}.${aviso}`, "success", `Atendimento concluído em ${client.name}.${aviso}`);
+    // O que: ainda falta alguma volta da ronda? Então começa o cronômetro da próxima; senão (inclusive nos planos semanais, onde faltam só visitas da semana), fica sem cronômetro.
+    const restam = faltam > 0;
+    updateClient(client.id, restam ? { status: "done", timerEnd: Date.now() + TIMER_DURATION_MS, alertSent: false } : { status: "done", ...TIMER_OFF });
+    addHistory(`Atendimento concluído em ${client.name}.${aviso}${restam ? " Cronômetro da próxima volta: 1h30." : ""}`, "success");
+    notify(
+      `Atendimento concluído: ${client.name}.${aviso}${restam ? " Próxima volta em 1h30." : ""}`,
+      "success",
+      `Atendimento concluído em ${client.name}.${aviso}${restam ? " Cronômetro de uma hora e trinta minutos iniciado para a próxima volta." : ""}`,
+    );
   };
 
   // O que: reabre um cliente concluído, limpando chegada e abatimento. Por quê: prepara a PRÓXIMA passagem ou corrige erro.
   const reopenClient = (client) => {
-    updateClient(client.id, { status: "pending", ...TIMER_OFF, arrival: null, abatidoPor: null });
+    // O que: "Próxima passagem" mantém o cronômetro da próxima volta rodando (ele só desliga na chegada). "Nova contagem" e "Reabrir" não têm cronômetro valendo, então zeram.
+    const mantemCronometro = cronometroDaVolta(client, Date.now()) !== null;
+    updateClient(client.id, { status: "pending", ...(mantemCronometro ? {} : TIMER_OFF), arrival: null, abatidoPor: null });
     addHistory(`Roteiro reaberto para ${client.name}.`);
     notify(`Roteiro reaberto para ${client.name}.`, "info");
   };
