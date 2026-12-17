@@ -190,6 +190,12 @@ select {
   font-size: 0.75rem;
 }
 
+/* Dica pequena embaixo de um campo do formulário (ex.: "A cidade é completada sozinha"). */
+.field__hint {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
 .row {
   display: flex;
   flex-wrap: wrap;
@@ -1143,7 +1149,8 @@ select:focus-visible {
   inset: 0;
   z-index: 45;
   display: flex;
-  align-items: center;
+  /* Centralização "segura": a caixa usa margin: auto (abaixo). Com align-items: center o topo ficava CORTADO em celular pequeno, sem como rolar até ele. */
+  align-items: flex-start;
   justify-content: center;
   padding: 16px;
   background: #7f1d1d;
@@ -1153,6 +1160,7 @@ select:focus-visible {
 
 .disparo-alert__box {
   position: relative;
+  margin: auto;
   width: 100%;
   max-width: 480px;
   display: flex;
@@ -1882,4 +1890,10 @@ select:focus-visible {
 
 .perto__item .btn {
   white-space: nowrap;
+}
+
+/* Botão "Rota pelos clientes perto": ocupa a largura toda da caixa para ser fácil de tocar com a mão ocupada. */
+.perto__rota {
+  width: 100%;
+  margin-top: 4px;
 }

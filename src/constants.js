@@ -123,6 +123,10 @@ export const SEM_BAIRRO = "SEM BAIRRO";
 export const DISPARO_RAIO_METROS = 2000;
 export const DISPARO_MAX_PERTO = 5;
 
+// O que: liga/desliga a abertura AUTOMÁTICA do Google Maps ao registrar um disparo que manda parar a ronda (gravíssima). Conceito: constante nomeada.
+// Por quê: nesse nível o app já manda "ir agora ao local"; abrindo o trajeto na hora, o vigilante economiza um toque. Para o app só mostrar o aviso, troque true por false.
+export const DISPARO_ABRE_MAPA = true;
+
 // O que: estratégia "em branco" (nenhum grupo escolhido = o plantão mostra todos os locais).
 // Conceito: objeto usado como valor inicial do estado. Por quê: o painel funciona normalmente mesmo sem estratégia montada.
 // soEscolhidos = false significa "todos os locais dos grupos marcados"; true significa "só os endereços que o vigilante escolheu" (ids em "escolhidos"), em qualquer quantidade por grupo.

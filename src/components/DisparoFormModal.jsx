@@ -3,9 +3,6 @@ import { PRIORIDADES } from "../data/prioridades";
 import { ordenarPorEndereco } from "../utils/clientRules";
 import Modal from "./Modal";
 
-// O que: valor especial do <select> que significa "local fora da lista de clientes" (aí o endereço é digitado).
-const OTHER_PLACE = "other";
-
 // O que: janela para registrar um disparo de alarme recebido no grupo do WhatsApp.
 // Conceito: formulário controlado com UM estado objeto (igual ao ClientFormModal). Por quê: nível, local e mensagem ficam juntos e a tela sempre mostra o que foi escolhido.
 export default function DisparoFormModal({ clients, onSave, onClose }) {
@@ -19,6 +16,13 @@ export default function DisparoFormModal({ clients, onSave, onClose }) {
     setForm((current) => ({ ...current, [name]: value }));
   };
 
+  // O que: o vigilante escolheu um cliente na lista: guarda o id e APAGA o endereço digitado. Conceito: dois campos que se excluem (só um vale por vez).
+  // Por quê: assim nunca fica "cliente escolhido + endereço digitado" ao mesmo tempo, e não há dúvida sobre qual local será registrado.
+  const escolherCliente = (event) => setForm((current) => ({ ...current, placeId: event.target.value, address: "" }));
+
+  // O que: o vigilante digitou um local que não é cliente: guarda o texto e DESMARCA o cliente da lista. Conceito: o mesmo par excludente, no sentido contrário.
+  const digitarLocal = (event) => setForm((current) => ({ ...current, address: event.target.value, placeId: "" }));
+
   // O que: a lista do <select> ordenada pelo ENDEREÇO (nome da rua A–Z e depois o número) e o texto de cada opção ("ENDEREÇO — CLIENTE").
   // Conceito: valores derivados (calculados a cada desenho, sem estado próprio). Por quê: o aviso do disparo costuma vir com a rua; assim o vigilante acha o local
   // pela rua e ainda vê o nome do cliente. Unidades de mesmo nome (ex.: várias lojas da mesma empresa) ficam distintas pelo endereço.
@@ -26,9 +30,10 @@ export default function DisparoFormModal({ clients, onSave, onClose }) {
   const rotuloDoLocal = (client) => (client.address && client.address !== client.name ? `${client.address} — ${client.name}` : client.name);
 
   // O que: valores derivados do formulário (calculados, sem estado próprio).
-  const isOtherPlace = form.placeId === OTHER_PLACE;
+  // O que: true quando há um local digitado (não cadastrado). Conceito: .trim() ignora espaços, então "   " não conta como endereço.
+  const isTypedPlace = form.address.trim() !== "";
   // O que: só libera "Registrar" com nível escolhido E local definido (cliente da lista ou endereço digitado).
-  const canSave = form.priority !== "" && (isOtherPlace ? form.address.trim() !== "" : form.placeId !== "");
+  const canSave = form.priority !== "" && (isTypedPlace || form.placeId !== "");
 
   // O que: ao enviar, descobre nome e endereço do local, entrega ao App e fecha a janela.
   // Conceito: evento onSubmit + preventDefault. Por quê: o React cuida do envio; o navegador não deve recarregar a página.
@@ -36,8 +41,8 @@ export default function DisparoFormModal({ clients, onSave, onClose }) {
     event.preventDefault();
     if (!canSave) return;
     const client = clients.find((item) => String(item.id) === form.placeId);
-    const address = isOtherPlace ? form.address.trim() : client.address;
-    onSave({ priority: form.priority, local: isOtherPlace ? address : client.name, address, note: form.note.trim() });
+    const address = isTypedPlace ? form.address.trim() : client.address;
+    onSave({ priority: form.priority, local: isTypedPlace ? address : client.name, address, note: form.note.trim() });
     onClose();
   };
 
@@ -63,26 +68,25 @@ export default function DisparoFormModal({ clients, onSave, onClose }) {
         </div>
 
         <label className="field">
-          <span>Local do disparo</span>
+          <span>Local do disparo (cliente cadastrado)</span>
           {/* O que: select controlado (value + onChange). A lista vem dos clientes do roteiro, ordenada por rua e número. */}
-          <select name="placeId" value={form.placeId} onChange={handleChange}>
+          <select name="placeId" value={form.placeId} onChange={escolherCliente}>
             <option value="">Selecione o local</option>
             {locais.map((client) => (
               <option key={client.id} value={String(client.id)}>
                 {rotuloDoLocal(client)}
               </option>
             ))}
-            <option value={OTHER_PLACE}>Outro local (digitar endereço)</option>
           </select>
         </label>
 
-        {/* O que: o campo de endereço só aparece para "Outro local". Conceito: renderização condicional com &&. */}
-        {isOtherPlace && (
-          <label className="field">
-            <span>Endereço do disparo</span>
-            <input name="address" value={form.address} onChange={handleChange} maxLength={120} placeholder="Ex.: Rua das Flores, 100" autoFocus />
-          </label>
-        )}
+        {/* O que: campo SEMPRE visível para o local que não é cliente. Conceito: input controlado. Por quê: antes isso ficava escondido no fim da lista e ninguém achava; agora é só digitar. */}
+        <label className="field">
+          <span>Ou digite o local (não cadastrado)</span>
+          <input name="address" value={form.address} onChange={digitarLocal} maxLength={120} placeholder="Ex.: Rua das Flores, 100" autoComplete="off" />
+          {/* O que: lembrete de que a cidade é completada sozinha. Por quê: o vigilante digita só rua e número, como no grupo do WhatsApp. */}
+          <small className="field__hint">A cidade (Porto Alegre) é completada sozinha.</small>
+        </label>
 
         <label className="field">
           <span>Mensagem do grupo (opcional)</span>

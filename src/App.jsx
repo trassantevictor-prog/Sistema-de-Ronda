@@ -21,7 +21,7 @@ import Toasts from "./components/Toasts";
 
 // O que: importa configurações, Hooks próprios e funções puras. Por quê: o App só junta as peças; as regras vivem nesses arquivos.
 import AuthScreen from "./components/AuthScreen";
-import { DEFAULT_SETTINGS, GRUPO_OPTIONS } from "./constants";
+import { DEFAULT_SETTINGS, DISPARO_ABRE_MAPA, GRUPO_OPTIONS } from "./constants";
 import { useAlerts } from "./hooks/useAlerts";
 import { useAuth } from "./hooks/useAuth";
 import { useAvisoDisparoPerto } from "./hooks/useAvisoDisparoPerto";
@@ -34,6 +34,7 @@ import { useRonda } from "./hooks/useRonda";
 import { useShift } from "./hooks/useShift";
 import { concluidoHoje, faltaTexto, matchesFilter, matchesGrupo, matchesSearch, precisaVisitaHoje, resumoSemanal, voltasQueFaltam } from "./utils/clientRules";
 import { aplicarEstrategia, labelDoGrupo, nomeDaEstrategia, resumoDaEstrategia } from "./utils/estrategia";
+import { prioridadeDe } from "./data/prioridades";
 import { openDirections, toFullAddress, toOrigin } from "./utils/maps";
 // O que: fundo de radar (versão calma) e escudo da marca, os mesmos da tela de login. Conceito: componentes de apresentação reaproveitados.
 import FundoRadar from "./components/FundoRadar";
@@ -154,6 +155,27 @@ export default function App() {
   const navigateTo = (place) =>
     openDirections({ origin: toOrigin(shift.position), destination: toFullAddress(place.address) });
 
+  // O que: abre o Google Maps saindo do GPS, passando pelos clientes pendentes perto do disparo e TERMINANDO no endereço do disparo.
+  // Conceito: mesma função openDirections, agora com paradas intermediárias (waypoints). Por quê: o vigilante vai ao disparo e faz a ronda de quem está no caminho.
+  // A lista "clientes" vem do mais perto ao mais longe do disparo; o .reverse() inverte a ordem para o trajeto chegar ao disparo pelos que estão mais longe primeiro.
+  // O .filter (que já devolve uma lista nova, então o .reverse() não mexe na original) tira o cliente que fica NO endereço do disparo: ele já é o destino, não precisa virar parada também.
+  const navigateViaClientes = (disparo, clientes) =>
+    openDirections({
+      origin: toOrigin(shift.position),
+      destination: toFullAddress(disparo.address),
+      waypoints: clientes
+        .filter((client) => client.address !== disparo.address)
+        .reverse()
+        .map((client) => toFullAddress(client.address)),
+    });
+
+  // O que: registra o disparo e, se ele manda parar a ronda (gravíssima), já abre o Google Maps até o local.
+  // Conceito: função que chama outra e depois um efeito do navegador. Por quê: a abertura precisa acontecer DENTRO do toque em "Registrar disparo" — o celular bloqueia janelas abertas depois, sem toque.
+  const registrarDisparo = (dados) => {
+    disparos.addDisparo(dados);
+    if (DISPARO_ABRE_MAPA && prioridadeDe(dados.priority).stopsRonda) navigateTo(dados);
+  };
+
   // O que: confirma antes de dar o disparo como verificado. Por quê: um toque sem querer não pode liberar a ronda no meio de uma ocorrência.
   const verifyDisparo = (disparo) => {
     if (window.confirm(`Confirma que o disparo em ${disparo.local} foi verificado?`)) disparos.verifyDisparo(disparo);
@@ -236,7 +258,7 @@ export default function App() {
         </section>
 
         {/* O que: cada componente recebe só o que precisa. Conceito: props (dados descem; eventos sobem por funções). */}
-        <DisparosPanel disparos={disparos.abertos} clients={clientesDoPlantao} coordenadas={coordenadas} now={now} onNavigate={navigateTo} onVerify={verifyDisparo} onDiscard={discardDisparo} />
+        <DisparosPanel disparos={disparos.abertos} clients={clientesDoPlantao} coordenadas={coordenadas} now={now} onNavigate={navigateTo} onRotaPerto={navigateViaClientes} onVerify={verifyDisparo} onDiscard={discardDisparo} />
         {/* O que: aviso das visitas semanais (MASTER, PLUS...) que ainda faltam nesta semana, com o prazo. Conceito: componente que só aparece se houver plano semanal. */}
         <VisitasSemanais clients={clientesDoPlantao} now={now} visitCountFor={ronda.visitCountFor} position={shift.position} onNavigate={navigateTo} onArrive={setArrivalClient} />
         <StatsCards clients={clientesDoPlantao} now={now} visitCountFor={ronda.visitCountFor} />
@@ -344,11 +366,11 @@ export default function App() {
       {isFormOpen && <ClientFormModal onSave={ronda.addClient} onClose={() => setIsFormOpen(false)} />}
       {arrivalClient && <ArrivalModal client={arrivalClient} onConfirm={ronda.registerArrival} onClose={() => setArrivalClient(null)} />}
       {estrategiaModal && <EstrategiaModal mode={estrategiaModal} clients={ronda.clients} estrategia={estrategia} onConfirm={confirmEstrategia} onClose={() => setEstrategiaModal(null)} />}
-      {isDisparoFormOpen && <DisparoFormModal clients={ronda.clients} onSave={disparos.addDisparo} onClose={() => setIsDisparoFormOpen(false)} />}
+      {isDisparoFormOpen && <DisparoFormModal clients={ronda.clients} onSave={registrarDisparo} onClose={() => setIsDisparoFormOpen(false)} />}
 
       {/* O que: alerta de tela cheia enquanto houver disparo gravíssimo em aberto. Conceito: renderização condicional. Por quê: "parar a ronda" não pode ser fácil de ignorar. */}
       {disparos.disparoGravissimo && (
-        <DisparoAlert disparo={disparos.disparoGravissimo} clients={clientesDoPlantao} coordenadas={coordenadas} settings={settings} onNavigate={navigateTo} onVerify={verifyDisparo} onDiscard={discardDisparo} />
+        <DisparoAlert disparo={disparos.disparoGravissimo} clients={clientesDoPlantao} coordenadas={coordenadas} settings={settings} onNavigate={navigateTo} onRotaPerto={navigateViaClientes} onVerify={verifyDisparo} onDiscard={discardDisparo} />
       )}
 
       <Toasts toasts={toasts} />

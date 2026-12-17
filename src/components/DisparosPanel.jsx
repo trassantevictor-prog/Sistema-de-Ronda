@@ -5,7 +5,7 @@ import ClientesPertoDoDisparo from "./ClientesPertoDoDisparo";
 // O que: lista os disparos em aberto (o mais grave primeiro), cada um com o tempo desde que chegou e as ações.
 // Conceito: componente de apresentação — recebe dados e funções por props; não tem lógica própria.
 // Por quê: os disparos de prioridade mais baixa não podem ser esquecidos enquanto a ronda continua; ficam visíveis no topo até serem verificados.
-export default function DisparosPanel({ disparos, clients, coordenadas, now, onNavigate, onVerify, onDiscard }) {
+export default function DisparosPanel({ disparos, clients, coordenadas, now, onNavigate, onRotaPerto, onVerify, onDiscard }) {
   // O que: sem disparos, não desenha nada. Conceito: componente que devolve null. Por quê: a tela só mostra o painel quando há o que verificar.
   if (disparos.length === 0) return null;
 
@@ -28,7 +28,7 @@ export default function DisparosPanel({ disparos, clients, coordenadas, now, onN
             {disparo.note && <p className="muted">“{disparo.note}”</p>}
             <p className="hint">{nivel.instruction}</p>
             {/* O que: clientes pendentes perto do local deste disparo. Por quê: dá para aproveitar a ida ao disparo para fazer a ronda de quem está por perto. */}
-            <ClientesPertoDoDisparo disparo={disparo} clients={clients} coordenadas={coordenadas} onNavigate={onNavigate} />
+            <ClientesPertoDoDisparo disparo={disparo} clients={clients} coordenadas={coordenadas} onNavigate={onNavigate} onRotaPerto={onRotaPerto} />
             <div className="disparo__actions">
               <button type="button" className="btn btn--small" onClick={() => onNavigate(disparo)}>
                 🧭 Traçar trajeto

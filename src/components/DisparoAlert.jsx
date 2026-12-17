@@ -5,7 +5,7 @@ import ClientesPertoDoDisparo from "./ClientesPertoDoDisparo";
 
 // O que: alerta de TELA CHEIA para o disparo que exige parar a ronda (gravíssimo). Fica na frente de tudo até o disparo ser verificado.
 // Conceito: componente com efeito (useEffect + limpeza). Por quê: o vigilante pode estar em deslocamento e não olhando o celular; o som e a voz repetem até ele agir.
-export default function DisparoAlert({ disparo, clients, coordenadas, settings, onNavigate, onVerify, onDiscard }) {
+export default function DisparoAlert({ disparo, clients, coordenadas, settings, onNavigate, onRotaPerto, onVerify, onDiscard }) {
   const nivel = prioridadeDe(disparo.priority);
 
   // O que: repete o alarme e a fala a cada 15 s, respeitando as preferências de som e voz.
@@ -30,7 +30,7 @@ export default function DisparoAlert({ disparo, clients, coordenadas, settings, 
         <p className="disparo-alert__instruction">{nivel.instruction}</p>
 
         {/* O que: clientes pendentes perto do disparo, também no alerta de tela cheia. Por quê: é nele que o vigilante decide o caminho. */}
-        <ClientesPertoDoDisparo disparo={disparo} clients={clients} coordenadas={coordenadas} onNavigate={onNavigate} variante="alerta" />
+        <ClientesPertoDoDisparo disparo={disparo} clients={clients} coordenadas={coordenadas} onNavigate={onNavigate} onRotaPerto={onRotaPerto} variante="alerta" />
 
         {/* O que: abre o Google Maps até o local. A função vem do App (que conhece a posição do GPS). */}
         <button type="button" className="btn btn--light btn--big" onClick={() => onNavigate(disparo)}>
