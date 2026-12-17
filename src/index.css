@@ -508,20 +508,6 @@ select:focus-visible {
 }
 
 /* ---------- Rotas ---------- */
-.route__block {
-  border-top: 1px solid var(--line);
-  padding-top: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.route__fields {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 8px;
-}
-
 .nearby {
   border: 1px solid rgba(56, 189, 248, 0.25);
   border-left: 3px solid var(--accent);
@@ -534,13 +520,6 @@ select:focus-visible {
   flex-direction: column;
   gap: 8px;
   align-items: flex-start;
-}
-
-.nearby__list {
-  padding-left: 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
 }
 
 /* ---------- Clientes ---------- */

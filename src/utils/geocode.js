@@ -40,24 +40,6 @@ async function geocodeAddress(address, cache) {
   return cache[key];
 }
 
-// O que: acrescenta "point" ({lat, lon}) a cada local {label, address}; locais não encontrados são descartados.
-// Conceito: função assíncrona. Por quê: é o passo que permite comparar "quem está mais perto" e sugerir a sequência.
-export async function geocodePlaces(places) {
-  const cache = readCache();
-  const located = [];
-  try {
-    // O que: consulta um endereço por vez. Por quê: o serviço não aceita consultas em paralelo.
-    for (const place of places) {
-      const point = await geocodeAddress(place.address, cache);
-      if (point) located.push({ ...place, point });
-    }
-  } finally {
-    // O que: salva o cache mesmo se algo falhar no meio. Por quê: o que já foi descoberto não se perde.
-    writeCache(cache);
-  }
-  return located;
-}
-
 // O que: descobre as coordenadas de UM endereço e já grava no cache. Devolve {lat, lon} ou null se o mapa não achar.
 // Conceito: função assíncrona pequena que reaproveita geocodeAddress. Por quê: o Hook de coordenadas consulta um endereço por vez e quer o resultado de cada um assim que chega.
 export async function geocodeEndereco(address) {

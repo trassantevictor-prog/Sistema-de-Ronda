@@ -12,7 +12,6 @@ import DisparosPanel from "./components/DisparosPanel";
 import EstrategiaModal from "./components/EstrategiaModal";
 import EstrategiaPanel from "./components/EstrategiaPanel";
 import HistoryPanel from "./components/HistoryPanel";
-import RoutePlanner from "./components/RoutePlanner";
 import SettingsPanel from "./components/SettingsPanel";
 import ShiftPanel from "./components/ShiftPanel";
 import StatsCards from "./components/StatsCards";
@@ -284,8 +283,6 @@ export default function App() {
             onEdit={() => setEstrategiaModal("edit")}
           />
         )}
-        {/* O que: as rotas e o "mais próximo" consideram só os locais do plantão. Por quê: o vigilante não recebe sugestão de grupo que não vai visitar. */}
-        <RoutePlanner clients={clientesDoPlantao} position={shift.position} visitCountFor={ronda.visitCountFor} />
 
         <section>
           <div className="list-head">

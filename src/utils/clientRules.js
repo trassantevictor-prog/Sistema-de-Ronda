@@ -83,14 +83,6 @@ export function esperandoProximaVolta(client, visitasNoPeriodo) {
   return client.status === "done" && voltasQueFaltam(client, visitasNoPeriodo) > 0;
 }
 
-// O que: devolve a "lista" se tiver alguém; se estiver vazia, devolve os locais que esperam a próxima volta (o "plano B").
-// Conceito: função pura com plano B. Por quê: com todos "concluídos" mas faltando voltas, os botões de rota e de mapa não podem travar — o vigilante precisa abrir o mapa para dar a próxima volta.
-// "clients" é a lista inteira onde procurar o plano B; "contarVisitas" é a função que conta as visitas do período de um cliente.
-export function listaOuRetornos(lista, clients, contarVisitas) {
-  if (lista.length > 0) return lista;
-  return clients.filter((client) => esperandoProximaVolta(client, contarVisitas(client)));
-}
-
 // O que: texto com o verbo concordando com o número: "Falta 1 volta" / "Faltam 3 voltas". Conceito: função pura de texto.
 // Por quê: antes aparecia "Faltam 1 volta" (errado). Passe o singular e o plural ("visita", "visitas"); o plural padrão é o singular + "s".
 export function faltaTexto(quantidade, singular, plural = `${singular}s`) {
