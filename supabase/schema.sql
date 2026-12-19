@@ -46,6 +46,14 @@ drop policy if exists "visitas_insert_dono" on public.visitas;
 drop policy if exists "visitas_update_dono" on public.visitas;
 drop policy if exists "visitas_delete_dono" on public.visitas;
 create policy "visitas_select_dono" on public.visitas for select to authenticated using (user_id = auth.uid());
-create policy "visitas_insert_dono" on public.visitas for insert to authenticated with check (user_id = auth.uid());
+-- Na inserção, além de ser o dono da visita, o local da visita também precisa ser do mesmo usuário.
+create policy "visitas_insert_dono" on public.visitas for insert to authenticated
+  with check (
+    user_id = auth.uid()
+    and exists (select 1 from public.locais l where l.id = local_id and l.user_id = auth.uid())
+  );
 create policy "visitas_update_dono" on public.visitas for update to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
 create policy "visitas_delete_dono" on public.visitas for delete to authenticated using (user_id = auth.uid());
+
+-- Próximo passo (recomendado): rode "endurecer_seguranca.sql" para limitar o tamanho dos campos no servidor e tirar o acesso do visitante sem login.
+-- Para conferir o resultado sem alterar nada, rode "verificar_seguranca.sql".

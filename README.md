@@ -18,7 +18,7 @@ Painel web para planejar e acompanhar a **ronda de um vigilante** durante o plan
 - **Estratégia do plantão:** escolher quantos grupos entram na noite, em que ordem, e se vale todos os locais ou só os escolhidos.
   - *Grupo por grupo:* termina um grupo e passa para o próximo.
   - *Mais perto primeiro (por bairro):* faz os pendentes do bairro onde você está, do mais perto ao mais longe, e depois segue para o bairro mais próximo.
-- **Rotas:** mapa dos clientes, cliente mais próximo, sequência sugerida (vizinho mais próximo) e trajetos no Google Maps.
+- **Rotas:** próxima parada, rota de todos os grupos na ordem e rota por grupo, abertas no Google Maps (tudo pela estratégia do plantão).
 - **Visitas:** cronômetro de 1h30 com alerta, comprovante (foto, papel ou vídeo), abatimento por colega e histórico.
 - **Planos:** metas de visitas por ronda ou por semana; o ciclo de passagens fecha e recomeça sozinho.
 - **Disparos de alarme:** níveis de urgência, alerta de tela cheia no mais grave, e lista dos **clientes pendentes perto do disparo** — também falada em voz alta.
@@ -73,7 +73,7 @@ As coordenadas dos endereços são descobertas em segundo plano (`useCoordenadas
 | `src/components/` | Pedaços da tela | JSX, props, `children`, listas com `key`, renderização condicional, inputs controlados |
 | `src/hooks/` | Lógica reutilizável | `useState`, `useEffect` (com limpeza), `useRef`, `useCallback`, Custom Hooks |
 | `src/utils/` | Funções puras (sem React) | funções puras, imutabilidade, `async/await` |
-| `src/data/` e `src/constants.js` | Dados e números fixos (clientes de exemplo, bases, níveis de urgência) | dados separados da interface |
+| `src/data/` e `src/constants.js` | Dados e números fixos (clientes de exemplo, níveis de urgência) | dados separados da interface |
 | `supabase/schema.sql` | Tabelas e regras de segurança do banco | Postgres, RLS |
 | `src/index.css` | Visual (tema escuro) | `className` |
 
@@ -83,9 +83,20 @@ As coordenadas dos endereços são descobertas em segundo plano (`useCoordenadas
 2. `src/components/Toasts.jsx`, `StatsCards.jsx`, `SettingsPanel.jsx` — props, `.map` com `key`, input controlado.
 3. `src/hooks/useNow.js` e `useLocalStorage.js` — `useState` e `useEffect` com limpeza.
 4. `src/components/ClientCard.jsx`, `Modal.jsx`, `ArrivalModal.jsx`, `ClientFormModal.jsx` — renderização condicional, `children`, estado local.
-5. `src/hooks/useAlerts.js`, `useRonda.js`, `useShift.js`, `useNearby.js`, `useCoordenadas.js` — Hooks próprios, `useCallback`, `useRef`, `async/await`.
+5. `src/hooks/useAlerts.js`, `useRonda.js`, `useShift.js`, `useCoordenadas.js` — Hooks próprios, `useCallback`, `useRef`, `async/await`.
 6. `src/utils/proximidade.js` e `estrategia.js` — regras do roteiro por bairro e da estratégia, como funções puras.
 7. `src/App.jsx` — como tudo se encaixa.
+
+## Segurança
+
+O app roda no navegador, então a proteção dos dados está no **banco** e nos **cabeçalhos HTTP**, não em esconder código:
+
+- **Chaves:** o app só usa a chave pública (`anon`) do Supabase, lida de variáveis de ambiente; `.env` está no `.gitignore` e nunca foi commitado. Nenhuma chave secreta (`service_role`) é usada ou necessária.
+- **RLS (segurança em nível de linha):** em `supabase/schema.sql`, cada linha tem um dono (`user_id`) e cada pessoa só lê e altera as próprias linhas. `supabase/endurecer_seguranca.sql` (para bancos já criados) garante que a visita só entra em local do próprio usuário, limita o tamanho dos campos no servidor e tira o acesso do visitante sem login; `supabase/verificar_seguranca.sql` confere tudo sem alterar nada.
+- **Consultas:** o `supabase-js` envia parâmetros separados (nada de montar SQL com texto do usuário) e o app pede só as colunas que usa, não `select("*")`.
+- **Entradas e URLs:** campos de texto com limite de tamanho; links do Google Maps e do OpenStreetMap montados com `URLSearchParams`/`encodeURIComponent`; nenhum `innerHTML` (o React escapa o texto).
+- **Cabeçalhos (`vercel.json`):** política de segurança de conteúdo (CSP) que só permite scripts do próprio site e conexões com o Supabase e o OpenStreetMap, proibição de ser aberto dentro de outro site (`frame-ancestors`), `nosniff`, HTTPS forçado e permissões do navegador reduzidas ao necessário (GPS).
+- **Senhas:** guardadas com hash pelo Supabase Auth; o app nunca as armazena.
 
 ## Limitações e próximos passos
 
