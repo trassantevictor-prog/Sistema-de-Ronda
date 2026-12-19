@@ -6,7 +6,7 @@ import { FILTER_OPTIONS, GRUPO_OPTIONS } from "../constants";
 export default function ClientFilters({ search, onSearchChange, filter, onFilterChange, grupo, onGrupoChange, grupoOptions = GRUPO_OPTIONS }) {
   return (
     <div className="row">
-      <input type="search" placeholder="Buscar cliente..." value={search} onChange={(event) => onSearchChange(event.target.value)} />
+      <input type="search" maxLength={80} placeholder="Buscar cliente..." value={search} onChange={(event) => onSearchChange(event.target.value)} />
       <select value={grupo} onChange={(event) => onGrupoChange(event.target.value)} aria-label="Filtrar por grupo">
         {grupoOptions.map((option) => (
           <option key={option.value} value={option.value}>

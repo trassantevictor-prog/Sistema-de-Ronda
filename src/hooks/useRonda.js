@@ -7,6 +7,10 @@ import { createId } from "../utils/createId";
 import { supabase } from "../utils/supabaseClient";
 import { useLocalStorage } from "./useLocalStorage";
 
+// O que: lista das colunas que o app realmente usa da tabela "locais". Conceito: constante nomeada.
+// Por quê: antes a consulta usava select("*") e trazia colunas a mais (como o dono, user_id). Pedir só o necessário expõe menos dado no navegador e na rede.
+const COLUNAS_LOCAIS = "id, nome, endereco, dados";
+
 // O que: campos que "param" o cronômetro de um cliente. Conceito: objeto reaproveitado. Por quê: concluir, reabrir e abater usam o mesmo reset.
 const TIMER_OFF = { timerEnd: null, alertSent: false };
 
@@ -39,10 +43,9 @@ const posicaoDoGrupo = (client) => {
 };
 
 // O que: converte uma linha da tabela "locais" no objeto de cliente que a tela espera.
+// Conceito: ordem do spread (...) — o que vem DEPOIS vence o que vem antes. Por quê: "dados" é um campo livre do banco; se alguém gravasse lá dentro
+// um "id" ou "name" falsos, eles não podem trocar o id/nome/endereço reais da linha. Por isso id, name e address ficam por último.
 const toClient = (row) => ({
-  id: row.id,
-  name: row.nome,
-  address: row.endereco || row.nome,
   notes: "",
   requiredEvidence: [],
   frequencia: 1,
@@ -59,6 +62,9 @@ const toClient = (row) => ({
   arrival: null,
   abatidoPor: null,
   ...(row.dados ?? {}),
+  id: row.id,
+  name: row.nome,
+  address: row.endereco || row.nome,
 });
 
 // O que: Hook com TODA a lógica do roteiro, agora sincronizada com o Supabase.
@@ -95,7 +101,7 @@ export function useRonda(now, notify, user) {
     let ativo = true;
     setLoading(true);
     (async () => {
-      const { data: locais, error } = await supabase.from("locais").select("*").order("id");
+      const { data: locais, error } = await supabase.from("locais").select(COLUNAS_LOCAIS).order("id");
       if (!ativo) return;
       if (error) {
         notify("Erro ao carregar o roteiro do banco.", "alert");
@@ -152,7 +158,7 @@ export function useRonda(now, notify, user) {
     const { data: inserido, error } = await supabase
       .from("locais")
       .insert({ nome: novo.name, endereco: novo.address, dados: toDados(novo) })
-      .select()
+      .select(COLUNAS_LOCAIS)
       .single();
     if (error || !inserido) {
       notify("Cliente não salvo no banco. Tente novamente.", "alert");

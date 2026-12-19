@@ -89,6 +89,7 @@ export default function Login({ onAuth, onGoToSignUp }) {
             onChange={(event) => setEmail(event.target.value)}
             onBlur={() => markTouched("email")}
             autoComplete="email"
+            maxLength={254}
             placeholder="voce@exemplo.com"
             aria-invalid={Boolean(erroVisivel("email"))}
           />

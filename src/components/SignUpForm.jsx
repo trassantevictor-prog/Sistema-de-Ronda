@@ -103,6 +103,7 @@ export default function SignUpForm({ onSignUp, onGoToSignIn }) {
             onChange={(e) => setName(e.target.value)}
             onBlur={() => markTouched("name")}
             autoComplete="name"
+            maxLength={80}
             placeholder="Ex.: Sérgio Trassante"
             aria-invalid={Boolean(erroVisivel("name"))}
           />
@@ -117,6 +118,7 @@ export default function SignUpForm({ onSignUp, onGoToSignIn }) {
             onChange={(e) => setEmail(e.target.value)}
             onBlur={() => markTouched("email")}
             autoComplete="email"
+            maxLength={254}
             placeholder="voce@exemplo.com"
             aria-invalid={Boolean(erroVisivel("email"))}
           />
@@ -134,6 +136,7 @@ export default function SignUpForm({ onSignUp, onGoToSignIn }) {
               onChange={(e) => setPassword(e.target.value)}
               onBlur={() => markTouched("password")}
               autoComplete="new-password"
+              maxLength={72}
               placeholder="Mínimo de 8 caracteres"
               aria-invalid={Boolean(erroVisivel("password"))}
             />
@@ -181,6 +184,7 @@ export default function SignUpForm({ onSignUp, onGoToSignIn }) {
               onChange={(e) => setConfirmPassword(e.target.value)}
               onBlur={() => markTouched("confirmPassword")}
               autoComplete="new-password"
+              maxLength={72}
               placeholder="Digite a senha novamente"
               aria-invalid={Boolean(erroVisivel("confirmPassword"))}
             />
