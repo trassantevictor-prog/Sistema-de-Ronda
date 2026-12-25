@@ -1,17 +1,19 @@
 // O que: importa o estado da sanfona, dados fixos e funções de rota/estratégia. Conceito: Hook + módulos ES.
 import { useState } from "react";
 import { ESTRATEGIA_OPTIONS } from "../constants";
-import { concluidoHoje, ehSemanal, esperandoProximaVolta, faltaTexto, grupoDoCliente, precisaVisitaHoje, visitasDaSemanaQueFaltam, voltasQueFaltam } from "../utils/clientRules";
+import { concluidoHoje, esperandoProximaVolta, faltaTexto, grupoDoCliente, precisaVisitaHoje, voltasQueFaltam } from "../utils/clientRules";
 import { labelDoGrupo, nomeDaEstrategia } from "../utils/estrategia";
 import { openFullRoute, toFullAddress, toOrigin } from "../utils/maps";
+import ParadaDoPlantao from "./ParadaDoPlantao";
 import RoteiroPorBairro from "./RoteiroPorBairro";
 
-// O que: painel da estratégia do plantão: próxima parada, andamento de cada grupo e botões de rota — em estilo sanfona, igual aos outros painéis.
+// O que: painel da estratégia do plantão: próxima parada, andamento de cada grupo, clientes que precisam RETORNAR (com o cronômetro) e botões de rota — em estilo sanfona, igual aos outros painéis.
 // Conceito: componente de apresentação — recebe tudo por props; só a sanfona tem estado próprio.
-// Por quê: o vigilante vê o que falta e abre a rota certa em um toque, sem procurar na lista.
+// Por quê: é a tela única do plantão: o vigilante vê o que falta, quantas voltas ainda faltam em cada cliente, toca em Cheguei e abre a rota certa, sem trocar de menu.
 // Props: clients = só os locais do plantão, JÁ na ordem da estratégia (o App calcula uma vez e passa para todos);
-// visitCountFor = função que conta as visitas do período de um cliente (a mesma dos cards).
-export default function EstrategiaPanel({ estrategia, clients, position, coordenadas, visitCountFor, onNavigate, onArrive, onEdit }) {
+// visitCountFor = função que conta as visitas do período de um cliente (a mesma dos cards); now = hora atual (cronômetros);
+// onColleague = abate o cliente por um colega (o App já pergunta o nome).
+export default function EstrategiaPanel({ estrategia, clients, now, position, coordenadas, visitCountFor, onNavigate, onArrive, onColleague, onEdit }) {
   // O que: controla se a sanfona está aberta ou fechada. Conceito: booleano no estado + renderização condicional.
   const [aberto, setAberto] = useState(true);
 
@@ -38,6 +40,8 @@ export default function EstrategiaPanel({ estrategia, clients, position, coorden
   // O que: próxima parada = primeiro local a visitar na ordem da estratégia. Por quê: no modo "grupo por grupo" a ordem já está definida; no modo GPS quem decide é o botão "Cliente mais próximo".
   const proxima = estrategia.modo === "grupo" ? aVisitar[0] ?? null : null;
   const enderecos = (lista) => lista.map((client) => toFullAddress(client.address));
+  // O que: os clientes da lista "Retornar": todos os que esperam a próxima volta, menos o que já aparece como "próxima parada". Conceito: .filter. Por quê: a mesma parada não pode aparecer duas vezes.
+  const listaRetornar = retornos.filter((client) => client.id !== proxima?.id);
 
   return (
     <section className="card">
@@ -78,25 +82,14 @@ export default function EstrategiaPanel({ estrategia, clients, position, coorden
           </p>
         )}
 
-        {/* O que: próxima parada (só no modo "grupo por grupo"). Conceito: renderização condicional. */}
+        {/* O que: próxima parada (só no modo "grupo por grupo"), com as voltas e o cronômetro do cliente. Conceito: renderização condicional + componente compartilhado.
+            Por quê: o vigilante toca em Cheguei aqui mesmo e já vê quantas voltas ainda faltam, sem ir à lista de cards. */}
         {temEstrategia && estrategia.modo === "grupo" &&
           (proxima ? (
             <div className="nearby">
               <strong>{modoRetorno ? "Próxima parada (próxima volta):" : "Próxima parada:"}</strong>
-              <span>
-                {proxima.name} <span className="badge badge--grupo">{labelDoGrupo(grupoDoCliente(proxima))}</span>
-              </span>
-              <p className="muted">{proxima.address}</p>
-              {/* O que: avisa que a parada é uma visita da semana (o status do cliente pode estar "Concluído" de outra noite). */}
-              {ehSemanal(proxima) && <p className="hint">Visita da semana: {faltaTexto(visitasDaSemanaQueFaltam(proxima, contar(proxima)), "visita").toLowerCase()}</p>}
-              <div className="row">
-                <button type="button" className="btn btn--small" onClick={() => onNavigate(proxima)}>
-                  🧭 Traçar trajeto
-                </button>
-                <button type="button" className="btn btn--primary btn--small" onClick={() => onArrive(proxima)}>
-                  📍 Cheguei
-                </button>
-              </div>
+              {/* O que: key={proxima.id}. Conceito: a "key" faz o React tratar cada parada como um componente NOVO. Por quê: sem ela, o menu "⋯" aberto numa parada continuava aberto na parada seguinte. */}
+              <ParadaDoPlantao key={proxima.id} destaque client={proxima} now={now} visitCountFor={visitCountFor} etiqueta={labelDoGrupo(grupoDoCliente(proxima))} onNavigate={onNavigate} onArrive={onArrive} onColleague={onColleague} />
             </div>
           ) : (
             <p className="nearby">Nenhum local pendente e nenhuma volta faltando.</p>
@@ -105,7 +98,7 @@ export default function EstrategiaPanel({ estrategia, clients, position, coorden
         {/* O que: no modo "mais perto primeiro", mostra os locais a visitar por bairro, começando pelo bairro onde o vigilante está. Conceito: componente próprio, só desenha.
             Passa "aVisitar" (pendentes ou, no modo retorno, quem espera a próxima volta). */}
         {temEstrategia && estrategia.modo === "proximidade" && (
-          <RoteiroPorBairro clients={aVisitar} position={position} coordenadas={coordenadas} onNavigate={onNavigate} onArrive={onArrive} />
+          <RoteiroPorBairro clients={aVisitar} now={now} visitCountFor={visitCountFor} position={position} coordenadas={coordenadas} onNavigate={onNavigate} onArrive={onArrive} onColleague={onColleague} />
         )}
 
         {/* O que: uma linha por grupo, na ordem da estratégia, com o andamento e o botão da rota daquele grupo. Conceito: lista com .map + key. */}
@@ -133,6 +126,19 @@ export default function EstrategiaPanel({ estrategia, clients, position, coorden
               </div>
             );
           })}
+
+        {/* O que: lista "Retornar": quem já recebeu a chegada desta passagem e ainda deve volta, com as bolinhas e o cronômetro de 1h30.
+            Conceito: renderização condicional + lista com .map e key. Por quê: era o que o vigilante ia conferir nos cards; agora fica à vista aqui.
+            No modo retorno com "mais perto primeiro" os retornos já aparecem nos bairros acima, e a "próxima parada" do modo grupo não se repete aqui. */}
+        {temEstrategia && listaRetornar.length > 0 && !(modoRetorno && estrategia.modo === "proximidade") && (
+          <div className="retornar">
+            <strong>Retornar ({listaRetornar.length})</strong>
+            <p className="muted">O cronômetro de 1h30 começa na chegada.</p>
+            {listaRetornar.map((client) => (
+              <ParadaDoPlantao key={client.id} client={client} now={now} visitCountFor={visitCountFor} etiqueta={labelDoGrupo(grupoDoCliente(client))} onNavigate={onNavigate} onArrive={onArrive} onColleague={onColleague} />
+            ))}
+          </div>
+        )}
 
         <div className="row">
           {/* O que: rota com TODOS os locais a visitar, na ordem da estratégia (sem o Google reordenar). No modo retorno, o botão continua ativo: é ele que abre a rota da próxima volta. */}

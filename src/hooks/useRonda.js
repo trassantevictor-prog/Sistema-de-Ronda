@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { GRUPOS, HISTORY_LIMIT, TIMER_DURATION_MS } from "../constants";
 import { CLIENTES_EXEMPLO } from "../data/clientesExemplo";
 import { createClient } from "../utils/clientFactory";
-import { cronometroDaVolta, faltaTexto, isExpired, mesmoPeriodo, passagensNoCiclo, regraDoCliente, visitasDaSemanaQueFaltam, voltasQueFaltam } from "../utils/clientRules";
+import { faltaTexto, isExpired, mesmoPeriodo, passagensNoCiclo, regraDoCliente, voltasQueFaltam } from "../utils/clientRules";
 import { createId } from "../utils/createId";
 import { supabase } from "../utils/supabaseClient";
 import { useLocalStorage } from "./useLocalStorage";
@@ -11,7 +11,7 @@ import { useLocalStorage } from "./useLocalStorage";
 // Por quê: antes a consulta usava select("*") e trazia colunas a mais (como o dono, user_id). Pedir só o necessário expõe menos dado no navegador e na rede.
 const COLUNAS_LOCAIS = "id, nome, endereco, dados";
 
-// O que: campos que "param" o cronômetro de um cliente. Conceito: objeto reaproveitado. Por quê: concluir, reabrir e abater usam o mesmo reset.
+// O que: campos que "param" o cronômetro de um cliente. Conceito: objeto reaproveitado. Por quê: chegar sem voltas faltando, reabrir e abater usam o mesmo reset.
 const TIMER_OFF = { timerEnd: null, alertSent: false };
 
 // O que: separa os campos de controle do cliente (status, cronômetro, chegada...).
@@ -42,9 +42,13 @@ const posicaoDoGrupo = (client) => {
   return i === -1 ? GRUPOS.length : i;
 };
 
+// O que: troca o status antigo "active" (em atendimento) por "done". Conceito: migração feita na leitura do banco.
+// Por quê: o Cheguei agora encerra a passagem sozinho; quem ficou "em atendimento" antes da atualização já tinha a visita gravada, então só falta o que ainda é devido.
+const statusAtual = (status) => (status === "active" ? "done" : (status ?? "pending"));
+
 // O que: converte uma linha da tabela "locais" no objeto de cliente que a tela espera.
 // Conceito: ordem do spread (...) — o que vem DEPOIS vence o que vem antes. Por quê: "dados" é um campo livre do banco; se alguém gravasse lá dentro
-// um "id" ou "name" falsos, eles não podem trocar o id/nome/endereço reais da linha. Por isso id, name e address ficam por último.
+// um "id" ou "name" falsos, eles não podem trocar o id/nome/endereço reais da linha. Por isso id, name e address ficam por último (e o status passa pela migração acima).
 const toClient = (row) => ({
   notes: "",
   requiredEvidence: [],
@@ -56,12 +60,12 @@ const toClient = (row) => ({
   st: null,
   bairro: "",
   turno: null,
-  status: "pending",
   timerEnd: null,
   alertSent: false,
   arrival: null,
   abatidoPor: null,
   ...(row.dados ?? {}),
+  status: statusAtual(row.dados?.status),
   id: row.id,
   name: row.nome,
   address: row.endereco || row.nome,
@@ -74,6 +78,8 @@ export function useRonda(now, notify, user) {
   const [clients, setClients] = useState([]);
   const [visitas, setVisitas] = useState([]);
   const [loading, setLoading] = useState(true);
+  // O que: a última chegada registrada (null = nenhuma). Conceito: estado que guarda o "antes" para o Desfazer. Por quê: só a última chegada pode ser desfeita.
+  const [ultimaChegada, setUltimaChegada] = useState(null);
   // O que: histórico continua no navegador (é efêmero, não precisa de banco).
   const [history, setHistory] = useLocalStorage("ronda_history", []);
   // O que: espelho da lista para o sync ler o objeto completo. Por quê: o estado atualiza async; a referência é imediata.
@@ -185,6 +191,28 @@ export function useRonda(now, notify, user) {
     notify(`${inseridos.length} clientes de exemplo carregados.`, "success", "Clientes de exemplo carregados.");
   };
 
+  // O que: edita o CADASTRO de um cliente (nome, endereço, grupo, plano, observações) na tela e no banco.
+  // Conceito: imutabilidade (spread) + "otimismo": mostra a mudança na hora e DESFAZ se o banco não confirmar. Por quê: o resto do cliente (status, cronômetro, frequência, meta semanal...) é preservado.
+  // Atenção: nome e endereço são COLUNAS da tabela; o resto vai junto na coluna "dados". Por isso o update grava os três.
+  const editClient = async (id, campos) => {
+    const anterior = clientsRef.current.find((client) => client.id === id);
+    if (!anterior) return;
+    const novo = { ...anterior, name: campos.name, address: campos.address || campos.name, notes: campos.notes, grupo: campos.grupo || null, plano: campos.plano || null };
+    // O que: coloca um cliente no lugar do outro e reordena por grupo (se o grupo mudou, o card muda de lugar). Por quê: a lista sempre segue N1, N2, N3...
+    const colocar = (cliente) =>
+      setClients((current) => current.map((item) => (item.id === id ? cliente : item)).sort((a, b) => posicaoDoGrupo(a) - posicaoDoGrupo(b)));
+    colocar(novo);
+    // O que: .select("id") devolve as linhas alteradas; lista vazia = o banco não alterou nada. Por quê: assim a tela nunca mostra uma edição que não foi gravada.
+    const { data, error } = await supabase.from("locais").update({ nome: novo.name, endereco: novo.address, dados: toDados(novo) }).eq("id", id).select("id");
+    if (error || !data?.length) {
+      colocar(anterior);
+      notify("Cliente não salvo no banco. Tente novamente.", "alert");
+      return;
+    }
+    addHistory(`Cliente ${novo.name} editado.`);
+    notify(`Cliente ${novo.name} atualizado.`, "success", `Cliente ${novo.name} atualizado.`);
+  };
+
   // O que: remove um cliente e as visitas dele.
   const deleteClient = (client) => {
     setClients((current) => current.filter((item) => item.id !== client.id));
@@ -197,7 +225,8 @@ export function useRonda(now, notify, user) {
     addHistory(`Cliente ${client.name} excluído.`);
   };
 
-  // O que: registra a chegada E grava a visita na tabela "visitas". O cronômetro NÃO roda durante o atendimento: ele só começa quando a passagem é encerrada (finishClient).
+  // O que: registra a chegada, ENCERRA a passagem e grava a visita na tabela "visitas" — tudo num toque só (o botão Cheguei).
+  // Se ainda falta volta NA RONDA, liga na hora o cronômetro de 1h30 da próxima; não existe mais "Encerrar esta passagem" nem "Próxima passagem".
   // Nos locais com checklist (ex.: um prédio com várias câmeras a conferir), guarda também quais vídeos foram confirmados nesta passagem.
   const registerArrival = (client, method, fileName, videos = []) => {
     const at = Date.now();
@@ -209,73 +238,85 @@ export function useRonda(now, notify, user) {
     const visitasNoPeriodo = visitas.filter((visita) => visita.local_id === client.id && mesmoPeriodo(visita.visitado_em, at, periodo)).length;
     const passagem = passagensNoCiclo(visitasNoPeriodo, frequencia) + 1;
     // O que: a última passagem do ciclo (ex.: 4 de 4) fecha o ciclo. Locais de 1x não entram aqui (frequencia = 1).
-    // Por quê: confirmar a 4ª passagem já encerra o local, sem esperar o cronômetro nem apertar "Concluir".
     const fechaCiclo = frequencia > 1 && passagem === frequencia;
+    // O que: voltas da ronda que faltam DEPOIS desta chegada (conta a visita nova: +1). Conceito: o status "done" é simulado, porque é nele que o cliente vai ficar.
+    // Por quê: é o mesmo cálculo do painel, então o cronômetro só liga quando o painel também mostra "Faltam N voltas".
+    const faltam = voltasQueFaltam({ ...client, status: "done" }, visitasNoPeriodo + 1);
+    const restam = faltam > 0;
+    // O que: guarda como o cliente estava, para o botão "Desfazer" poder devolver tudo ao que era. Conceito: cópia dos campos que a chegada altera.
+    const anterior = { status: client.status, timerEnd: client.timerEnd, alertSent: client.alertSent, arrival: client.arrival, abatidoPor: client.abatidoPor };
     updateClient(client.id, {
-      // O que: última passagem → "done"; as demais → "active" (em atendimento). Nos dois casos o cronômetro da volta anterior é desligado: o vigilante já chegou.
-      status: fechaCiclo ? "done" : "active",
-      ...TIMER_OFF,
+      // O que: a chegada sempre deixa o cliente "done"; com volta faltando, o cronômetro de 1h30 já começa. A chegada limpa o "abatido por" (o vigilante foi de fato).
+      status: "done",
+      ...(restam ? { timerEnd: at + TIMER_DURATION_MS, alertSent: false } : TIMER_OFF),
       arrival: { method, at, fileName: fileName || null, videos },
+      abatidoPor: null,
     });
     const visitadoEm = new Date(at).toISOString();
     // O que: soma a visita na tela ANTES de o banco responder. Por quê: o contador e o card ficam certos na hora, sem piscar "3 de 4".
     setVisitas((current) => [...current, { local_id: client.id, visitado_em: visitadoEm }]);
-    supabase
+    // O que: guarda a gravação (uma Promise) para o "Desfazer" esperar ela terminar antes de apagar a visita. Por quê: um toque rápido demais apagaria antes de gravar e deixaria a visita no banco.
+    const gravacao = supabase
       .from("visitas")
       .insert({ local_id: client.id, visitado_em: visitadoEm, observacao: method })
       .then(({ error }) => {
         if (error) notify("Visita registrada só neste aparelho (falha no banco).", "alert");
       });
+    setUltimaChegada({ clientId: client.id, nome: client.name, at, visitadoEm, anterior, gravacao });
     const detalhe = frequencia > 1 ? ` (passagem ${passagem} de ${frequencia})` : "";
     // O que: aviso das voltas que faltam DEPOIS desta passagem (só nas passagens que não fecham o ciclo). Por quê: o vigilante fica sabendo, na tela e por voz, que precisa retornar.
     // Nos planos semanais o aviso fala em "visitas nesta semana" (não precisa voltar na mesma noite); nos de ronda, em "voltas".
     const faltaDepois = frequencia - passagem;
     const unidade = semanal ? ["visita", "visitas"] : ["volta", "voltas"];
     const depois = frequencia > 1 && !fechaCiclo ? ` Depois desta, ${faltaTexto(faltaDepois, ...unidade).toLowerCase()}${semanal ? " nesta semana" : ""}.` : "";
-    addHistory(`Chegada registrada em ${client.name} por ${method}${detalhe}.${fechaCiclo ? (semanal ? " Semana em dia: visitas semanais completas." : " Ciclo completo: local encerrado.") : depois}`);
+    // O que: frase do cronômetro, só quando ele realmente foi ligado.
+    const cronometro = restam ? " Próxima volta em 1h30." : "";
+    addHistory(`Chegada registrada em ${client.name} por ${method}${detalhe}.${fechaCiclo ? (semanal ? " Semana em dia: visitas semanais completas." : " Ciclo completo: local encerrado.") : depois}${cronometro}`);
     // O que: mensagem (tela) e fala (voz) mudam quando a passagem fecha o ciclo (ou completa a cota da semana).
     const mensagem = fechaCiclo
       ? semanal
         ? `Visita ${passagem} de ${frequencia} da semana confirmada: ${client.name} encerrado. Semana em dia.`
         : `Passagem ${passagem} de ${frequencia} confirmada: ${client.name} encerrado. Nova contagem de ${frequencia}x.`
-      : `Chegada registrada: ${client.name}${detalhe}.${depois}`;
+      : `Chegada registrada: ${client.name}${detalhe}.${depois}${cronometro}`;
     const fala = fechaCiclo
       ? semanal
         ? `Visita ${passagem} de ${frequencia} da semana confirmada em ${client.name}. Semana em dia.`
         : `Passagem ${passagem} de ${frequencia} confirmada em ${client.name}. Local encerrado. A contagem recomeça.`
-      : `Chegada registrada em ${client.name}.${depois}`;
+      : `Chegada registrada em ${client.name}.${depois}${restam ? " Cronômetro de uma hora e trinta minutos iniciado para a próxima volta." : ""}`;
     notify(mensagem, "success", fala);
   };
 
-  // O que: encerra ESTA passagem e, se ainda falta volta NA RONDA, INICIA o cronômetro de 1h30 da próxima. Por quê: o tempo conta a partir do fim do atendimento, não durante ele.
-  // Não têm cronômetro: locais de 1 volta, a última passagem de qualquer local e os planos semanais (MASTER, PLUS...), que usam o painel "Visitas da semana".
-  // Conceito: a visita já foi contada na chegada, então a conta das voltas que faltam usa o status "done" simulado ({ ...client, status: "done" }).
-  // Por quê: ao encerrar a 1ª passagem de um VIP 4, o aviso diz "Faltam 3 voltas: precisa retornar" — antes só dizia "concluído".
-  const finishClient = (client) => {
-    const { visitas: frequencia } = regraDoCliente(client);
-    const visitasNoPeriodo = visitCountFor(client);
-    const faltam = voltasQueFaltam({ ...client, status: "done" }, visitasNoPeriodo);
-    // O que: plano semanal: avisa quantas visitas ainda deve NESTA SEMANA (sem "precisa retornar": a próxima visita pode ser em outra noite).
-    const faltamSemana = visitasDaSemanaQueFaltam(client, visitasNoPeriodo);
-    const avisoSemana = faltamSemana > 0 ? ` Visita ${Math.min(visitasNoPeriodo, frequencia)} de ${frequencia} da semana. ${faltaTexto(faltamSemana, "visita")} nesta semana.` : "";
-    const avisoRonda = faltam > 0 ? ` Passagem ${passagensNoCiclo(visitasNoPeriodo, frequencia)} de ${frequencia}. ${faltaTexto(faltam, "volta")}: precisa retornar.` : "";
-    const aviso = avisoRonda || avisoSemana;
-    // O que: ainda falta alguma volta da ronda? Então começa o cronômetro da próxima; senão (inclusive nos planos semanais, onde faltam só visitas da semana), fica sem cronômetro.
-    const restam = faltam > 0;
-    updateClient(client.id, restam ? { status: "done", timerEnd: Date.now() + TIMER_DURATION_MS, alertSent: false } : { status: "done", ...TIMER_OFF });
-    addHistory(`Atendimento concluído em ${client.name}.${aviso}${restam ? " Cronômetro da próxima volta: 1h30." : ""}`, "success");
-    notify(
-      `Atendimento concluído: ${client.name}.${aviso}${restam ? " Próxima volta em 1h30." : ""}`,
-      "success",
-      `Atendimento concluído em ${client.name}.${aviso}${restam ? " Cronômetro de uma hora e trinta minutos iniciado para a próxima volta." : ""}`,
+  // O que: desfaz a ÚLTIMA chegada: apaga a visita (na tela e no banco) e devolve o cliente ao estado de antes.
+  // Conceito: desfazer = guardar o "antes" e restaurar. Por quê: um Cheguei por engano não tinha como ser corrigido, e a visita errada contava como volta feita.
+  const desfazerChegada = () => {
+    if (!ultimaChegada) return;
+    const { clientId, nome, visitadoEm, anterior, gravacao } = ultimaChegada;
+    updateClient(clientId, anterior);
+    // O que: tira da lista da tela UMA visita (a primeira que combina). Por quê: se houver duas no mesmo instante, só a última some.
+    setVisitas((current) => {
+      const posicao = current.findIndex((visita) => visita.local_id === clientId && visita.visitado_em === visitadoEm);
+      return posicao === -1 ? current : current.filter((_, indice) => indice !== posicao);
+    });
+    // O que: espera a gravação terminar e só então apaga no banco. Por quê: evita apagar antes de a visita existir.
+    gravacao.then(() =>
+      supabase
+        .from("visitas")
+        .delete()
+        .eq("local_id", clientId)
+        .eq("visitado_em", visitadoEm)
+        .then(({ error }) => {
+          if (error) notify("Não consegui apagar a visita no banco. Confira o histórico do cliente.", "alert");
+        }),
     );
+    setUltimaChegada(null);
+    addHistory(`Chegada em ${nome} desfeita.`);
+    notify(`Chegada em ${nome} desfeita.`, "info");
   };
 
-  // O que: reabre um cliente concluído, limpando chegada e abatimento. Por quê: prepara a PRÓXIMA passagem ou corrige erro.
+  // O que: reabre um cliente concluído, limpando chegada e abatimento. Por quê: começa uma NOVA contagem (próxima noite) ou corrige um erro.
+  // Não existe mais "Próxima passagem": quem ainda deve volta chega direto pelo Cheguei.
   const reopenClient = (client) => {
-    // O que: "Próxima passagem" mantém o cronômetro da próxima volta rodando (ele só desliga na chegada). "Nova contagem" e "Reabrir" não têm cronômetro valendo, então zeram.
-    const mantemCronometro = cronometroDaVolta(client, Date.now()) !== null;
-    updateClient(client.id, { status: "pending", ...(mantemCronometro ? {} : TIMER_OFF), arrival: null, abatidoPor: null });
+    updateClient(client.id, { status: "pending", ...TIMER_OFF, arrival: null, abatidoPor: null });
     addHistory(`Roteiro reaberto para ${client.name}.`);
     notify(`Roteiro reaberto para ${client.name}.`, "info");
   };
@@ -298,5 +339,5 @@ export function useRonda(now, notify, user) {
   };
 
   // O que: entrega dados e ações para o App.
-  return { clients, history, loading, visitCountFor, addHistory, addClient, addExampleClients, deleteClient, registerArrival, finishClient, reopenClient, finishByColleague, clearHistory };
+  return { clients, history, loading, ultimaChegada, visitCountFor, addHistory, addClient, addExampleClients, editClient, deleteClient, registerArrival, desfazerChegada, reopenClient, finishByColleague, clearHistory };
 }

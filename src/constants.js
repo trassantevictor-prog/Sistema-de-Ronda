@@ -3,9 +3,13 @@
 //   Conceito → conceito do React envolvido ("JS puro" quando não é React)
 //   Por quê  → como isso resolve o problema do Sistema de Ronda
 
-// O que: tempo do cronômetro entre uma passagem e a PRÓXIMA (1h30 em milissegundos). Ele começa quando o atendimento é encerrado, não durante o atendimento.
+// O que: tempo do cronômetro entre uma passagem e a PRÓXIMA (1h30 em milissegundos). Ele começa na CHEGADA: o botão Cheguei já encerra a passagem.
 // Conceito: JS puro (constante nomeada). Por quê: evita "número mágico" espalhado; para mudar o prazo, edita-se só aqui.
 export const TIMER_DURATION_MS = 90 * 60 * 1000;
+
+// O que: por quanto tempo (20 s) o botão "Desfazer" fica na tela depois de um Cheguei.
+// Conceito: JS puro (constante nomeada). Por quê: dá tempo de corrigir um toque errado sem deixar a opção aberta para sempre.
+export const DESFAZER_MS = 20 * 1000;
 
 // O que: quando faltarem menos de 15 minutos, o cronômetro muda de cor.
 // Conceito: JS puro. Por quê: o vigilante percebe que o prazo está acabando antes de estourar.
@@ -44,7 +48,6 @@ export const SETTING_OPTIONS = [
 export const FILTER_OPTIONS = [
   { value: "all", label: "Todos" },
   { value: "pending", label: "Pendentes" },
-  { value: "active", label: "Em atendimento" },
   { value: "done", label: "Concluídos" },
   { value: "volta", label: "Faltam voltas" },
   { value: "alert", label: "Com alerta" },
@@ -65,8 +68,8 @@ export const GRUPO_OPTIONS = [
 ];
 
 // O que: nome de cada situação do cliente, em português.
-// Conceito: JS puro (objeto como dicionário). Por quê: o código usa "pending"/"active"/"done"; a tela mostra o texto amigável.
-export const STATUS_LABELS = { pending: "Pendente", active: "Em atendimento", done: "Concluído" };
+// Conceito: JS puro (objeto como dicionário). Por quê: o código usa "pending"/"done"; a tela mostra o texto amigável.
+export const STATUS_LABELS = { pending: "Pendente", done: "Concluído" };
 
 // O que: formas de comprovar a chegada. "accept" diz que tipo de arquivo o campo aceita (null = nenhum arquivo).
 // Conceito: renderização de listas. Por quê: Foto e Vídeo exigem arquivo; Papel é só confirmação.

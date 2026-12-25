@@ -1,15 +1,16 @@
 // O que: importa o estado, funções puras e utilidades que já existem. Conceito: módulos ES.
 import { useState } from "react";
-import { formatKm } from "../utils/format";
 import { openFullRoute, toFullAddress, toOrigin } from "../utils/maps";
 import { bairroDoCliente, ordenarPorBairro } from "../utils/proximidade";
+import ParadaDoPlantao from "./ParadaDoPlantao";
 
 // O que: roteiro do modo "Mais perto primeiro": os pendentes agrupados por bairro, começando pelo bairro onde o vigilante está.
 // Conceito: componente com estado LOCAL (só o bairro escolhido à mão) — o resto é calculado a cada renderização com uma função pura (ordenarPorBairro).
 // Por quê: a lista acompanha o GPS (muda quando você anda e quando conclui um local) e nunca fica desatualizada, porque não é guardada.
 // Props: clients = locais A VISITAR agora, já escolhidos pelo painel da estratégia (pendentes ou, quando todos foram encerrados e faltam voltas, os que esperam a próxima volta);
-// position = GPS {lat, lon}; coordenadas = { pontos, buscando, erro } do Hook useCoordenadas.
-export default function RoteiroPorBairro({ clients, position, coordenadas, onNavigate, onArrive }) {
+// position = GPS {lat, lon}; coordenadas = { pontos, buscando, erro } do Hook useCoordenadas;
+// now / visitCountFor / onColleague = o que cada parada precisa para mostrar as voltas, o cronômetro e o "abater por colega".
+export default function RoteiroPorBairro({ clients, now, visitCountFor, position, coordenadas, onNavigate, onArrive, onColleague }) {
   // O que: bairro escolhido à mão ("" = automático, pelo GPS). Conceito: useState + select controlado.
   // Por quê: se o GPS errar o bairro (divisa, sinal ruim), o vigilante corrige com um toque.
   const [bairroManual, setBairroManual] = useState("");
@@ -39,21 +40,11 @@ export default function RoteiroPorBairro({ clients, position, coordenadas, onNav
   // O que: todos os pendentes na ordem do roteiro (primeiro os localizados, depois os sem localização). Por quê: serve ao botão "todos os bairros".
   const todosNaOrdem = [...blocos.flatMap((bloco) => bloco.itens.map((item) => item.client)), ...semLocalizacao];
 
-  // O que: um local da lista (nome, distância e os botões). Conceito: função que devolve JSX, reaproveitada nos dois blocos (localizados e sem localização).
+  // O que: um local da lista (nome, distância, voltas, cronômetro e os botões). Conceito: função que devolve JSX, reaproveitada nos dois blocos (localizados e sem localização).
+  // Por quê: a parada é o mesmo componente da Estratégia, então o Cheguei e as voltas ficam iguais em todos os modos.
   const renderItem = (client, distance) => (
     <li key={client.id} className="bairro__item">
-      <span>
-        {client.name} {distance !== undefined && <span className="muted">+{formatKm(distance)}</span>}
-        <span className="muted bairro__endereco">{client.address}</span>
-      </span>
-      <span className="bairro__acoes">
-        <button type="button" className="btn btn--small" onClick={() => onNavigate(client)}>
-          🧭 Trajeto
-        </button>
-        <button type="button" className="btn btn--primary btn--small" onClick={() => onArrive(client)}>
-          📍 Cheguei
-        </button>
-      </span>
+      <ParadaDoPlantao client={client} now={now} visitCountFor={visitCountFor} distancia={distance} onNavigate={onNavigate} onArrive={onArrive} onColleague={onColleague} />
     </li>
   );
 
@@ -86,18 +77,8 @@ export default function RoteiroPorBairro({ clients, position, coordenadas, onNav
       {proxima && (
         <div className="nearby">
           <strong>Próxima parada:</strong>
-          <span>
-            {proxima.name} <span className="badge badge--grupo">{bairroDoCliente(proxima)}</span>
-          </span>
-          <p className="muted">{proxima.address}</p>
-          <div className="row">
-            <button type="button" className="btn btn--small" onClick={() => onNavigate(proxima)}>
-              🧭 Traçar trajeto
-            </button>
-            <button type="button" className="btn btn--primary btn--small" onClick={() => onArrive(proxima)}>
-              📍 Cheguei
-            </button>
-          </div>
+          {/* O que: key={proxima.id}. Por quê: cada parada é um componente novo; o menu "⋯" aberto numa não passa para a seguinte. */}
+          <ParadaDoPlantao key={proxima.id} destaque client={proxima} now={now} visitCountFor={visitCountFor} etiqueta={bairroDoCliente(proxima)} onNavigate={onNavigate} onArrive={onArrive} onColleague={onColleague} />
         </div>
       )}
 

@@ -18,7 +18,7 @@ export function createClient({ name, address, notes = "", requiredEvidence = [],
     bairro, // O que: bairro, só para exibir e buscar.
     turno, // O que: turno do cliente (NOITE, DIA E NOITE ou null).
     videos, // O que: vídeos obrigatórios em CADA passagem (checklist de câmeras, por exemplo). [] = não tem checklist.
-    status: "pending", // O que: situação inicial. Por quê: "pending" → "active" → "done" é o ciclo de cada passagem.
+    status: "pending", // O que: situação inicial. Por quê: "pending" → "done" é o ciclo de cada passagem (o Cheguei já encerra a passagem).
     timerEnd: null, // O que: horário em que o cronômetro termina (null = não iniciado). Por quê: guardar o horário final sobrevive a recarregar a página.
     alertSent: false, // O que: marca se o aviso de tempo esgotado já foi dado. Por quê: evita avisar de novo a cada segundo.
     arrival: null, // O que: dados da chegada (método, horário, arquivo, vídeos confirmados).

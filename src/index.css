@@ -529,7 +529,7 @@ select:focus-visible {
   gap: 16px;
 }
 
-/* Faixa de cor na lateral do card conforme o status (pendente, em atendimento, concluído). */
+/* Faixa de cor na lateral do card conforme o status (pendente, concluído). */
 .client-card {
   transition:
     border-color 0.15s,
@@ -542,11 +542,6 @@ select:focus-visible {
 
 .client-card:has(.badge--pending) {
   border-left: 3px solid rgba(252, 211, 77, 0.75);
-}
-
-.client-card:has(.badge--active) {
-  border-left: 3px solid var(--accent);
-  box-shadow: 0 0 22px rgba(56, 189, 248, 0.12);
 }
 
 .client-card:has(.badge--done) {
@@ -608,12 +603,6 @@ select:focus-visible {
   color: var(--warning);
   border-color: rgba(252, 211, 77, 0.25);
   background: rgba(252, 211, 77, 0.08);
-}
-
-.badge--active {
-  color: var(--accent);
-  border-color: rgba(56, 189, 248, 0.25);
-  background: rgba(56, 189, 248, 0.08);
 }
 
 .badge--done {
@@ -717,17 +706,11 @@ select:focus-visible {
   color: #e2e8f0;
 }
 
-/* Faltam voltas (laranja), passagem em andamento (azul) e tudo feito (verde). */
+/* Faltam voltas (laranja) e tudo feito (verde). */
 .voltas--faltam {
   color: #fdba74;
   border-color: rgba(251, 146, 60, 0.85);
   background: rgba(251, 146, 60, 0.12);
-}
-
-.voltas--andamento {
-  color: var(--accent);
-  border-color: rgba(56, 189, 248, 0.7);
-  background: rgba(56, 189, 248, 0.1);
 }
 
 .voltas--completo {
@@ -741,6 +724,143 @@ select:focus-visible {
   color: #fda4af;
   border-color: rgba(251, 113, 133, 0.9);
   background: rgba(251, 113, 133, 0.14);
+}
+
+/* Versão menor da faixa de voltas, para as listas da Estratégia (a grande continua nos cards e na "Próxima parada"). */
+.voltas--compacta {
+  margin-top: 0;
+  gap: 8px;
+  padding: 6px 10px;
+}
+
+.voltas--compacta .voltas__pontos {
+  font-size: 1.1rem;
+}
+
+.voltas--compacta .voltas__titulo {
+  font-size: 1.05rem;
+}
+
+.voltas--compacta .voltas__detalhe {
+  font-size: 0.8rem;
+}
+
+/* ---------- Parada do plantão (Estratégia: nome, voltas, cronômetro e botões) ---------- */
+.parada {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+.parada--destaque {
+  gap: 10px;
+}
+
+/* Volta vencida: faixa vermelha na lateral, para o olho achar de relance. */
+.parada--vencida {
+  border-left: 3px solid var(--danger);
+  padding-left: 10px;
+}
+
+.parada__info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.parada__endereco {
+  display: block;
+  width: 100%;
+  font-size: 0.75rem;
+}
+
+.parada__tempo {
+  margin: 0;
+  color: var(--accent);
+  font-size: 1rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.parada__tempo--vencido {
+  color: var(--danger);
+}
+
+.parada__acoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* "⋯": ações raras escondidas num <details>; o botão aparece só quando abre. */
+.parada__mais {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.parada__mais summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 4px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-weight: 800;
+  line-height: 1.4;
+  user-select: none;
+}
+
+.parada__mais summary::-webkit-details-marker {
+  display: none;
+}
+
+/* Lista "Retornar": quem já recebeu esta passagem e ainda deve volta, com o cronômetro. */
+.retornar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(251, 146, 60, 0.35);
+}
+
+.retornar > .parada {
+  padding: 10px 12px;
+  background: rgba(3, 7, 18, 0.55);
+  border: 1px solid rgba(251, 146, 60, 0.25);
+  border-radius: 10px;
+}
+
+/* Faixa "Chegada registrada — Desfazer": fixa no topo, logo abaixo do cabeçalho, para não cobrir os avisos de baixo. */
+.desfazer {
+  position: fixed;
+  top: 72px;
+  left: 16px;
+  right: 16px;
+  max-width: 420px;
+  margin: 0 auto;
+  z-index: 45;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid rgba(56, 189, 248, 0.4);
+  border-left: 3px solid var(--accent);
+  border-radius: 10px;
+  background: var(--panel);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+/* O botão não quebra em duas linhas ("Desfazer (20s)"); quem encolhe é o texto da esquerda. */
+.desfazer .btn {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 /* ---------- Visitas da semana (planos semanais: MASTER, PLUS...) ---------- */

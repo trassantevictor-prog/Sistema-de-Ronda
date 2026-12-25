@@ -8,6 +8,7 @@ import ClientFilters from "./components/ClientFilters";
 import ClientFormModal from "./components/ClientFormModal";
 import DisparoAlert from "./components/DisparoAlert";
 import DisparoFormModal from "./components/DisparoFormModal";
+import DesfazerChegada from "./components/DesfazerChegada";
 import DisparosPanel from "./components/DisparosPanel";
 import EstrategiaModal from "./components/EstrategiaModal";
 import EstrategiaPanel from "./components/EstrategiaPanel";
@@ -32,7 +33,7 @@ import { useNow } from "./hooks/useNow";
 import { useRonda } from "./hooks/useRonda";
 import { useShift } from "./hooks/useShift";
 import { concluidoHoje, faltaTexto, matchesFilter, matchesGrupo, matchesSearch, precisaVisitaHoje, resumoSemanal, voltasQueFaltam } from "./utils/clientRules";
-import { aplicarEstrategia, labelDoGrupo, nomeDaEstrategia, resumoDaEstrategia } from "./utils/estrategia";
+import { aplicarEstrategia, nomeDaEstrategia, resumoDaEstrategia } from "./utils/estrategia";
 import { prioridadeDe } from "./data/prioridades";
 import { openDirections, toFullAddress, toOrigin } from "./utils/maps";
 // O que: fundo de radar (versão calma) e escudo da marca, os mesmos da tela de login. Conceito: componentes de apresentação reaproveitados.
@@ -51,6 +52,7 @@ export default function App() {
 
   // O que: sessão do usuário (Supabase Auth). Por quê: o useRonda precisa saber QUEM está logado para carregar os dados dele.
   const auth = useAuth();
+  // O que: a tela de entrada da demonstração tem dois modos (entrar e criar conta). Por quê: cada visitante cria a própria conta e usa a própria lista.
   const handleAuth = (mode, email, password, fullName) =>
     mode === "signin"
       ? auth.signIn(email, password)
@@ -79,6 +81,8 @@ export default function App() {
   const [comandoSanfona, setComandoSanfona] = useState({ aberto: true, n: 0 });
   // O que: controla a janela de cadastro (aberta/fechada). Conceito: estado booleano.
   const [isFormOpen, setIsFormOpen] = useState(false);
+  // O que: cliente que está sendo editado (null = nenhum). Conceito: estado que guarda "qual item" — o modal de edição abre quando há um cliente aqui.
+  const [clienteEmEdicao, setClienteEmEdicao] = useState(null);
   // O que: cliente que está registrando chegada (null = janela fechada). Conceito: estado que guarda "qual item está selecionado".
   const [arrivalClient, setArrivalClient] = useState(null);
   // O que: controla a janela de registro de disparo (aberta/fechada). Conceito: estado booleano.
@@ -91,19 +95,13 @@ export default function App() {
   const estrategiaAtiva = shift.startedAt > 0 && estrategia.grupos.length > 0;
   // O que: locais que fazem parte do plantão, já na ordem da estratégia. Por quê: lista, estatísticas, status por voz e rotas leem este MESMO resultado.
   const clientesDoPlantao = estrategiaAtiva ? aplicarEstrategia(ronda.clients, estrategia) : ronda.clients;
-  // O que: a lista da tela usa só o plantão, a menos que o vigilante peça "ver todos os locais".
+  // O que: durante o plantão com estratégia, a Estratégia é a tela única (paradas, voltas, cronômetros e Cheguei); os cards completos só aparecem em "Ver todos os locais".
+  // Por quê: o vigilante em cima da moto não precisa de dois menus; a lista completa serve para buscar, filtrar, abrir "Nova contagem" e excluir cliente.
   const mostrandoEstrategia = estrategiaAtiva && !verTodos;
-  const baseDaLista = mostrandoEstrategia ? clientesDoPlantao : ronda.clients;
-  // O que: opções do filtro de grupo: durante o plantão, só os grupos escolhidos. Conceito: lista derivada passada por prop.
-  const grupoOptions = mostrandoEstrategia
-    ? [{ value: "all", label: "Todos do plantão" }, ...estrategia.grupos.map((valor) => ({ value: valor, label: labelDoGrupo(valor) }))]
-    : GRUPO_OPTIONS;
-  // O que: se o grupo filtrado deixou de existir nas opções (ex.: a estratégia mudou), volta para "Todos". Conceito: valor derivado, sem useEffect.
-  const grupoEfetivo = grupoOptions.some((option) => option.value === grupo) ? grupo : "all";
 
   // O que: lista que aparece na tela = clientes que passam na busca E no filtro.
   // Conceito: estado derivado (calculado a cada render, não guardado). Por quê: nunca fica desatualizada em relação aos dados.
-  const visibleClients = baseDaLista.filter((client) => matchesSearch(client, search) && matchesFilter(client, filter, now, ronda.visitCountFor(client), ronda.visitCountFor(client, "ronda")) && matchesGrupo(client, grupoEfetivo));
+  const visibleClients = ronda.clients.filter((client) => matchesSearch(client, search) && matchesFilter(client, filter, now, ronda.visitCountFor(client), ronda.visitCountFor(client, "ronda")) && matchesGrupo(client, grupo));
 
   // O que: coordenadas dos endereços, descobertas em segundo plano enquanto há plantão ou disparo em aberto. Conceito: Hook que devolve { pontos, buscando, erro }.
   // Por quê: "mais perto por bairro" e "clientes perto do disparo" precisam de coordenadas; descobrindo antes, a resposta aparece na hora. Os disparos vão PRIMEIRO na fila (são urgentes).
@@ -120,7 +118,6 @@ export default function App() {
 
   // O que: fala (e mostra) o resumo da ronda. Por quê: o vigilante ouve o andamento sem olhar o celular.
   const speakStatus = () => {
-    const countBy = (status) => clientesDoPlantao.filter((client) => client.status === status).length;
     // O que: "pendentes" = quem ainda precisa de visita nesta ronda (inclui o plano semanal que ainda deve visita) e "concluídos" = quem terminou TODAS as passagens e não precisa mais de visita hoje; as voltas que faltam entram na fala.
     // Por quê: o vigilante ouve se ainda precisa retornar, com os mesmos números do painel.
     const pendentes = clientesDoPlantao.filter((client) => precisaVisitaHoje(client, ronda.visitCountFor(client), ronda.visitCountFor(client, "ronda"))).length;
@@ -129,7 +126,7 @@ export default function App() {
     // O que: visitas dos planos semanais que ainda faltam nesta semana. Por quê: o vigilante ouve se alguma visita semanal ainda é cobrada.
     const semana = resumoSemanal(clientesDoPlantao, ronda.visitCountFor, now);
     const falaSemana = semana.total > 0 ? ` Visitas da semana: ${faltaTexto(semana.total, "visita").toLowerCase()}. A semana termina ${semana.prazo.restante}, segunda-feira ao meio-dia.` : "";
-    notify(`Status da ronda: ${pendentes} pendentes, ${countBy("active")} em atendimento e ${concluidos} concluídos. ${voltas > 0 ? `${faltaTexto(voltas, "volta")}.` : "Nenhuma volta faltando."}${falaSemana}`);
+    notify(`Status da ronda: ${pendentes} pendentes e ${concluidos} concluídos. ${voltas > 0 ? `${faltaTexto(voltas, "volta")}.` : "Nenhuma volta faltando."}${falaSemana}`);
   };
 
   // O que: avisa, na tela e por voz, as visitas dos planos semanais (MASTER, PLUS...) que ainda faltam nesta semana. Conceito: função que lê o resumo e dispara notify.
@@ -200,6 +197,12 @@ export default function App() {
     setEstrategiaModal(null);
   };
 
+  // O que: pergunta o nome do colega e, se informado, abate o cliente por ele. Conceito: função do App passada por props. Por quê: o card e a parada da Estratégia usam o MESMO pedido de nome.
+  const abaterPorColega = (client) => {
+    const colega = window.prompt("Qual colega realizou o atendimento?");
+    if (colega?.trim()) ronda.finishByColleague(client, colega.trim());
+  };
+
   // O que: encerra a sessão no Supabase depois de confirmar. O useAuth percebe a saída e o App volta sozinho para a tela de login.
   // Conceito: função assíncrona que chama uma ação do Hook (auth.signOut). Por quê: antes não existia botão para sair, então não dava para trocar de conta.
   const handleSignOut = async () => {
@@ -249,7 +252,7 @@ export default function App() {
             <button type="button" className="btn" onClick={speakStatus}>
               🎧 Ouvir status
             </button>
-            {/* O que: abre a janela de cadastro mudando o estado para true. Conceito: evento onClick + setState. */}
+            {/* O que: abre a janela de cadastro mudando o estado para true. Conceito: evento onClick + setState + renderização condicional (&&). */}
             <button type="button" className="btn btn--primary" onClick={() => setIsFormOpen(true)}>
               ＋ Novo cliente
             </button>
@@ -275,84 +278,86 @@ export default function App() {
           <EstrategiaPanel
             estrategia={estrategia}
             clients={clientesDoPlantao}
+            now={now}
             position={shift.position}
             coordenadas={coordenadas}
             visitCountFor={ronda.visitCountFor}
             onNavigate={navigateTo}
             onArrive={setArrivalClient}
+            onColleague={abaterPorColega}
             onEdit={() => setEstrategiaModal("edit")}
           />
         )}
 
-        <section>
-          <div className="list-head">
-            <div>
-              <h3>Clientes do roteiro</h3>
-              {/* O que: durante o plantão mostra "5 de 9 locais". Conceito: expressão condicional no JSX. Por quê: o total some do olho, mas o vigilante sabe que existem outros locais fora da estratégia. */}
-              <p className="muted">
-                {mostrandoEstrategia ? `${baseDaLista.length} de ${ronda.clients.length}` : ronda.clients.length} locais • sincronizados com a sua conta.
-              </p>
+        {/* O que: aviso do que a tela está mostrando + botão para alternar entre a Estratégia e a lista completa. Conceito: renderização condicional + estado booleano alternado. */}
+        {estrategiaAtiva && (
+          <p className="banner">
+            {verTodos
+              ? "Mostrando todos os locais, fora da estratégia."
+              : `Plantão: ${nomeDaEstrategia(estrategia)} (${clientesDoPlantao.length} locais). Os cards dos clientes ficam em "Ver todos os locais".`}{" "}
+            <button type="button" className="link-button" onClick={() => setVerTodos(!verTodos)}>
+              {verTodos ? "Voltar ao plantão" : "Ver todos os locais"}
+            </button>
+          </p>
+        )}
+
+        {/* O que: a lista completa de clientes só existe fora do plantão (ou em "Ver todos os locais"). Conceito: renderização condicional. */}
+        {!mostrandoEstrategia && (
+          <section>
+            <div className="list-head">
+              <div>
+                <h3>Clientes do roteiro</h3>
+                <p className="muted">{ronda.clients.length} locais • sincronizados com a sua conta.</p>
+              </div>
+              <ClientFilters search={search} onSearchChange={setSearch} filter={filter} onFilterChange={setFilter} grupo={grupo} onGrupoChange={setGrupo} grupoOptions={GRUPO_OPTIONS} />
             </div>
-            <ClientFilters search={search} onSearchChange={setSearch} filter={filter} onFilterChange={setFilter} grupo={grupoEfetivo} onGrupoChange={setGrupo} grupoOptions={grupoOptions} />
-          </div>
 
-          {/* O que: aviso do que a lista está mostrando + botão para espiar os outros locais. Conceito: renderização condicional + estado booleano alternado. */}
-          {estrategiaAtiva && (
-            <p className="banner">
-              {verTodos
-                ? "Mostrando todos os locais, fora da estratégia."
-                : `Mostrando só o plantão: ${nomeDaEstrategia(estrategia)} (${clientesDoPlantao.length} locais).`}{" "}
-              <button type="button" className="link-button" onClick={() => setVerTodos(!verTodos)}>
-                {verTodos ? "Voltar ao plantão" : "Ver todos os locais"}
-              </button>
-            </p>
-          )}
-
-          {/* O que: botões que fecham ou abrem TODOS os cards de uma vez. Conceito: setState com função (usa o valor anterior). Por quê: com 90 clientes a lista fica longa; recolher deixa só os nomes à vista. */}
-          {visibleClients.length > 0 && (
-            <div className="list-actions">
-              <button type="button" className="btn btn--small" onClick={() => setComandoSanfona((atual) => ({ aberto: false, n: atual.n + 1 }))}>
-                ▲ Recolher todos
-              </button>
-              <button type="button" className="btn btn--small" onClick={() => setComandoSanfona((atual) => ({ aberto: true, n: atual.n + 1 }))}>
-                ▼ Expandir todos
-              </button>
-            </div>
-          )}
-
-          <div className="client-grid">
-            {/* O que: um ClientCard por cliente visível. Conceito: lista com .map e key={client.id}. Por quê: o React sabe exatamente qual card mudou e atualiza só ele. */}
-            {visibleClients.map((client) => (
-              <ClientCard
-                key={client.id}
-                client={client}
-                now={now}
-                visitCountFor={ronda.visitCountFor}
-                comandoSanfona={comandoSanfona}
-                onArrive={setArrivalClient}
-                onFinish={ronda.finishClient}
-                onReopen={ronda.reopenClient}
-                onColleague={ronda.finishByColleague}
-                onNavigate={navigateTo}
-                onDelete={ronda.deleteClient}
-              />
-            ))}
-          </div>
-          {/* O que: roteiro vazio (conta nova): oferece os clientes de exemplo. Conceito: renderização condicional com &&. */}
-          {!ronda.loading && ronda.clients.length === 0 && (
-            <div className="card">
-              <h4>Seu roteiro está vazio</h4>
-              <p className="muted">Carregue clientes fictícios para conhecer o painel, ou cadastre o seu primeiro cliente em “Novo cliente”.</p>
-              <div className="row">
-                <button type="button" className="btn btn--primary" onClick={ronda.addExampleClients}>
-                  📥 Carregar clientes de exemplo
+            {/* O que: botões que fecham ou abrem TODOS os cards de uma vez. Conceito: setState com função (usa o valor anterior). Por quê: com 90 clientes a lista fica longa; recolher deixa só os nomes à vista. */}
+            {visibleClients.length > 0 && (
+              <div className="list-actions">
+                <button type="button" className="btn btn--small" onClick={() => setComandoSanfona((atual) => ({ aberto: false, n: atual.n + 1 }))}>
+                  ▲ Recolher todos
+                </button>
+                <button type="button" className="btn btn--small" onClick={() => setComandoSanfona((atual) => ({ aberto: true, n: atual.n + 1 }))}>
+                  ▼ Expandir todos
                 </button>
               </div>
+            )}
+
+            <div className="client-grid">
+              {/* O que: um ClientCard por cliente visível. Conceito: lista com .map e key={client.id}. Por quê: o React sabe exatamente qual card mudou e atualiza só ele. */}
+              {visibleClients.map((client) => (
+                <ClientCard
+                  key={client.id}
+                  client={client}
+                  now={now}
+                  visitCountFor={ronda.visitCountFor}
+                  comandoSanfona={comandoSanfona}
+                  onArrive={setArrivalClient}
+                  onReopen={ronda.reopenClient}
+                  onColleague={abaterPorColega}
+                  onNavigate={navigateTo}
+                  onEdit={setClienteEmEdicao}
+                  onDelete={ronda.deleteClient}
+                />
+              ))}
             </div>
-          )}
-          {/* O que: mensagem de "nada encontrado" só quando EXISTEM clientes mas o filtro escondeu todos. Por quê: com o roteiro vazio, o cartão acima já orienta. */}
-          {!ronda.loading && ronda.clients.length > 0 && visibleClients.length === 0 && <p className="empty">Nenhum cliente encontrado. Altere o filtro ou cadastre um novo cliente.</p>}
-        </section>
+            {/* O que: roteiro vazio (conta nova): oferece os clientes de exemplo. Conceito: renderização condicional com &&. */}
+            {!ronda.loading && ronda.clients.length === 0 && (
+              <div className="card">
+                <h4>Seu roteiro está vazio</h4>
+                <p className="muted">Carregue clientes fictícios para conhecer o painel, ou cadastre o seu primeiro cliente em “Novo cliente”.</p>
+                <div className="row">
+                  <button type="button" className="btn btn--primary" onClick={ronda.addExampleClients}>
+                    📥 Carregar clientes de exemplo
+                  </button>
+                </div>
+              </div>
+            )}
+            {/* O que: mensagem de "nada encontrado" só quando EXISTEM clientes mas o filtro escondeu todos. Por quê: com o roteiro vazio, o cartão acima já orienta. */}
+            {!ronda.loading && ronda.clients.length > 0 && visibleClients.length === 0 && <p className="empty">Nenhum cliente encontrado. Altere o filtro ou cadastre um novo cliente.</p>}
+          </section>
+        )}
 
         <HistoryPanel history={ronda.history} onClear={ronda.clearHistory} />
 
@@ -361,6 +366,8 @@ export default function App() {
 
       {/* O que: as janelas só existem enquanto estiverem abertas. Conceito: renderização condicional (monta/desmonta o componente). Por quê: ao fechar, o estado interno do formulário é descartado e a próxima abertura começa limpa. */}
       {isFormOpen && <ClientFormModal onSave={ronda.addClient} onClose={() => setIsFormOpen(false)} />}
+      {/* O que: o MESMO formulário, agora com o cliente escolhido (modo edição). Por quê: um formulário só para cadastrar e editar. */}
+      {clienteEmEdicao && <ClientFormModal client={clienteEmEdicao} onSave={(campos) => ronda.editClient(clienteEmEdicao.id, campos)} onClose={() => setClienteEmEdicao(null)} />}
       {arrivalClient && <ArrivalModal client={arrivalClient} onConfirm={ronda.registerArrival} onClose={() => setArrivalClient(null)} />}
       {estrategiaModal && <EstrategiaModal mode={estrategiaModal} clients={ronda.clients} estrategia={estrategia} onConfirm={confirmEstrategia} onClose={() => setEstrategiaModal(null)} />}
       {isDisparoFormOpen && <DisparoFormModal clients={ronda.clients} onSave={registrarDisparo} onClose={() => setIsDisparoFormOpen(false)} />}
@@ -369,6 +376,9 @@ export default function App() {
       {disparos.disparoGravissimo && (
         <DisparoAlert disparo={disparos.disparoGravissimo} clients={clientesDoPlantao} coordenadas={coordenadas} settings={settings} onNavigate={navigateTo} onRotaPerto={navigateViaClientes} onVerify={verifyDisparo} onDiscard={discardDisparo} />
       )}
+
+      {/* O que: faixa "Desfazer" por alguns segundos depois de cada Cheguei. Conceito: componente que some sozinho (o tempo vem de "now"). Por quê: corrige um toque errado sem deixar a visita contando. */}
+      <DesfazerChegada ultima={ronda.ultimaChegada} now={now} onDesfazer={ronda.desfazerChegada} />
 
       <Toasts toasts={toasts} />
     </>

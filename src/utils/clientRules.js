@@ -2,11 +2,11 @@
 import { PLANOS, RONDA_VIRADA_MS, SEM_GRUPO, TIMER_DURATION_MS } from "../constants";
 
 // O que: devolve o cronômetro da PRÓXIMA volta do cliente, ou null se não há nenhum valendo.
-// Conceito: função pura que recebe o "agora" como parâmetro. Por quê: o cronômetro NÃO roda durante o atendimento: ele nasce quando o vigilante encerra uma passagem e ainda falta volta NA RONDA.
+// Conceito: função pura que recebe o "agora" como parâmetro. Por quê: o cronômetro nasce na CHEGADA (o botão Cheguei já encerra a passagem) e só existe enquanto ainda falta volta NA RONDA.
 // Planos semanais (MASTER, PLUS, meta semanal) não têm cronômetro: o prazo deles é o painel "Visitas da semana".
 // Só vale dentro da mesma ronda: um cronômetro de ontem não acusa "hora da próxima volta" hoje.
 export function cronometroDaVolta(client, now) {
-  if (client.status === "active" || client.timerEnd == null) return null;
+  if (client.timerEnd == null) return null;
   if (regraDoCliente(client).periodo === "semana") return null;
   if (!mesmoPeriodo(client.timerEnd - TIMER_DURATION_MS, now, "ronda")) return null;
   return { restante: client.timerEnd - now, vencido: client.timerEnd <= now };
@@ -67,7 +67,6 @@ export function concluidoDeVerdade(client, visitasNoPeriodo) {
 // Assim a visita feita sai da rota na mesma hora, e o semanal que ficou "Concluído" na semana passada volta a entrar.
 // "visitasNoPeriodo" = visitas do período do plano (ronda ou semana); "visitasNaRonda" = visitas só desta ronda.
 export function precisaVisitaHoje(client, visitasNoPeriodo, visitasNaRonda = 0) {
-  if (client.status === "active") return false;
   if (!ehSemanal(client)) return client.status === "pending";
   return visitasDaSemanaQueFaltam(client, visitasNoPeriodo) > 0 && visitasNaRonda === 0;
 }
@@ -81,6 +80,59 @@ export function concluidoHoje(client, visitasNoPeriodo, visitasNaRonda = 0) {
 // O que: "esperando a próxima volta" = encerrou esta passagem, mas ainda faltam voltas (precisa retornar).
 export function esperandoProximaVolta(client, visitasNoPeriodo) {
   return client.status === "done" && voltasQueFaltam(client, visitasNoPeriodo) > 0;
+}
+
+// O que: junta, em um só objeto, tudo o que o card e a parada do plantão precisam saber sobre as voltas do cliente.
+// Conceito: função pura que reúne as regras acima (uma conta só, sem copiar). Por quê: o card e a parada da Estratégia mostram o MESMO número, porque nascem desta função.
+// "visitasHoje" = visitas do período do plano (ronda ou semana), a mesma conta do visitCountFor.
+export function situacaoDoCliente(client, visitasHoje) {
+  const { visitas: frequencia, periodo } = regraDoCliente(client);
+  const faltam = voltasQueFaltam(client, visitasHoje);
+  const faltamSemana = visitasDaSemanaQueFaltam(client, visitasHoje);
+  return {
+    frequencia,
+    semanal: periodo === "semana",
+    // O que: passagens do CICLO atual já feitas (volta a 0 depois da última).
+    noCiclo: passagensNoCiclo(visitasHoje, frequencia),
+    faltam,
+    faltamSemana,
+    feitasSemana: Math.min(visitasHoje, frequencia),
+    // O que: ciclo completo = encerrado com TODAS as passagens feitas. Só vale para locais de mais de 1 passagem.
+    cicloCompleto: frequencia > 1 && client.status === "done" && faltam === 0 && faltamSemana === 0,
+    // O que: "esperando a próxima volta" = já fez esta passagem, mas ainda faltam voltas da ronda (precisa retornar).
+    esperandoVolta: frequencia > 1 && client.status === "done" && faltam > 0,
+    // O que: "esperando a semana" = já visitou, mas ainda deve visitas nesta semana (plano semanal).
+    esperandoSemana: client.status === "done" && faltamSemana > 0,
+  };
+}
+
+// O que: monta o texto da faixa de voltas do cliente (título grande, detalhe e bolinhas). Devolve null se o local não tem faixa (1 passagem por ronda).
+// Conceito: função pura que só devolve dados; quem desenha é o componente FaixaDeVoltas. Por quê: o card e a parada usam a mesma faixa, e as regras ficam num lugar só.
+// "prazo" vem de prazoDaSemana(now); ele só importa para os planos semanais (laranja, ou vermelho nas últimas 48 h).
+export function faixaDeVoltas(situacao, prazo) {
+  const { frequencia, semanal, noCiclo, faltam, faltamSemana, feitasSemana, cicloCompleto, esperandoVolta } = situacao;
+  if (frequencia <= 1 && !semanal) return null;
+  const rotuloPeriodo = semanal ? "nesta semana" : "nesta ronda";
+  let tom = "faltam";
+  let titulo = faltaTexto(faltam, "volta");
+  let detalhe = `${noCiclo} de ${frequencia} passagens ${rotuloPeriodo}${esperandoVolta ? " • precisa retornar" : ""}`;
+  if (semanal && faltamSemana > 0) {
+    tom = prazo.urgente ? "urgente" : "faltam";
+    titulo = `${faltaTexto(faltamSemana, "visita")} nesta semana`;
+    detalhe = prazo.texto;
+  } else if (semanal) {
+    tom = "completo";
+    titulo = "Semana em dia ✓";
+    detalhe = `${feitasSemana} de ${frequencia} ${frequencia === 1 ? "visita" : "visitas"} nesta semana`;
+  } else if (cicloCompleto) {
+    tom = "completo";
+    titulo = "Completo ✓";
+    detalhe = `${frequencia} de ${frequencia} passagens ${rotuloPeriodo}`;
+  }
+  // O que: bolinhas do progresso: ● feita, ○ que falta. Só até 8 passagens, para caber na linha.
+  const feitas = semanal ? feitasSemana : cicloCompleto ? frequencia : noCiclo;
+  const pontos = frequencia <= 8 ? "●".repeat(feitas) + "○".repeat(frequencia - feitas) : "";
+  return { tom, titulo, detalhe, pontos };
 }
 
 // O que: texto com o verbo concordando com o número: "Falta 1 volta" / "Faltam 3 voltas". Conceito: função pura de texto.

@@ -18,8 +18,10 @@ Painel web para planejar e acompanhar a **ronda de um vigilante** durante o plan
 - **Estratégia do plantão:** escolher quantos grupos entram na noite, em que ordem, e se vale todos os locais ou só os escolhidos.
   - *Grupo por grupo:* termina um grupo e passa para o próximo.
   - *Mais perto primeiro (por bairro):* faz os pendentes do bairro onde você está, do mais perto ao mais longe, e depois segue para o bairro mais próximo.
+- **Tela única do plantão:** durante o plantão aparecem só a **próxima parada** e as voltas a retornar; os cards de todos os clientes ficam em "Ver todos os locais".
 - **Rotas:** próxima parada, rota de todos os grupos na ordem e rota por grupo, abertas no Google Maps (tudo pela estratégia do plantão).
-- **Visitas:** cronômetro de 1h30 com alerta, comprovante (foto, papel ou vídeo), abatimento por colega e histórico.
+- **Visitas:** o botão **Cheguei** registra a chegada num toque só (comprovante em foto, papel ou vídeo) e já liga o cronômetro de 1h30 da próxima volta, com alerta. Um botão **Desfazer** fica 20 segundos na tela para corrigir um toque errado. Também há abatimento por colega e histórico.
+- **Clientes:** cadastrar, **editar** (nome, endereço, grupo, plano e observações) e excluir.
 - **Planos:** metas de visitas por ronda ou por semana; o ciclo de passagens fecha e recomeça sozinho.
 - **Disparos de alarme:** níveis de urgência, alerta de tela cheia no mais grave, e lista dos **clientes pendentes perto do disparo** — também falada em voz alta.
 - **Avisos** por tela, som e voz (configuráveis).

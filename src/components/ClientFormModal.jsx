@@ -1,13 +1,21 @@
 import { useState } from "react";
 import { GRUPOS, PLANO_OPTIONS } from "../constants";
+import { descricaoDaRegra } from "../utils/clientRules";
 import Modal from "./Modal";
 
-// O que: janela para cadastrar um novo cliente no roteiro.
-// Conceito: formulário controlado com UM estado objeto. Por quê: nome, endereço e observações ficam juntos e a tela sempre reflete o que foi digitado.
-export default function ClientFormModal({ onSave, onClose }) {
+// O que: janela para cadastrar um cliente novo OU editar um que já existe.
+// Conceito: formulário controlado com UM estado objeto + o MESMO componente para dois usos (prop "client" opcional). Por quê: nome, endereço e observações ficam juntos
+// e a tela sempre reflete o que foi digitado; sem "client" é cadastro, com "client" é edição (os campos já vêm preenchidos).
+export default function ClientFormModal({ client = null, onSave, onClose }) {
+  const editando = client !== null;
   // O que: guarda o que o usuário digitou. Conceito: useState com objeto.
-  // Por quê: como o modal só existe enquanto está aberto, o formulário começa vazio toda vez (o estado nasce e morre com o componente).
-  const [form, setForm] = useState({ name: "", address: "", notes: "", grupo: GRUPOS[0], plano: PLANO_OPTIONS[0] });
+  // Por quê: como o modal só existe enquanto está aberto, o formulário começa do zero (ou com os dados do cliente) toda vez: o estado nasce e morre com o componente.
+  // Grupo e plano vazios ("") são clientes antigos sem grupo/plano: ficam assim se você não mexer.
+  const [form, setForm] = useState(
+    editando
+      ? { name: client.name, address: client.address, notes: client.notes ?? "", grupo: client.grupo ?? "", plano: client.plano ?? "" }
+      : { name: "", address: "", notes: "", grupo: GRUPOS[0], plano: PLANO_OPTIONS[0] },
+  );
 
   // O que: atualiza o campo que mudou, mantendo os outros. Conceito: atualização funcional + chave computada [event.target.name].
   // Por quê: uma única função serve para os três campos (cada <input> tem um atributo "name").
@@ -27,7 +35,7 @@ export default function ClientFormModal({ onSave, onClose }) {
   };
 
   return (
-    <Modal title="Cadastrar cliente" onClose={onClose}>
+    <Modal title={editando ? "Editar cliente" : "Cadastrar cliente"} onClose={onClose}>
       <form className="form" onSubmit={handleSubmit}>
         <label className="field">
           <span>Nome / identificação</span>
@@ -43,6 +51,8 @@ export default function ClientFormModal({ onSave, onClose }) {
           <label className="field">
             <span>Grupo</span>
             <select name="grupo" value={form.grupo} onChange={handleChange}>
+              {/* O que: opção "Sem grupo" só para quem já está sem grupo. Por quê: sem ela o select mostraria outro grupo e, ao salvar, trocaria o grupo sem querer. */}
+              {editando && !client.grupo && <option value="">Sem grupo</option>}
               {GRUPOS.map((grupo) => (
                 <option key={grupo} value={grupo}>{grupo}</option>
               ))}
@@ -51,12 +61,16 @@ export default function ClientFormModal({ onSave, onClose }) {
           <label className="field">
             <span>Plano</span>
             <select name="plano" value={form.plano} onChange={handleChange}>
+              {/* O que: cliente sem plano segue a regra de frequência dele (ex.: "3 visitas por ronda"). Por quê: manter essa regra se você não escolher um plano. */}
+              {editando && !client.plano && <option value="">Sem plano ({descricaoDaRegra(client)})</option>}
               {PLANO_OPTIONS.map((plano) => (
                 <option key={plano} value={plano}>{plano}</option>
               ))}
             </select>
           </label>
         </div>
+        {/* O que: aviso de que o plano não manda neste cliente. Por quê: a meta semanal própria vale mais que o plano (ver regraDoCliente); sem o aviso a troca de plano pareceria não funcionar. */}
+        {editando && client.metaSemanal && <p className="hint">Este cliente tem meta semanal própria de {client.metaSemanal} visitas; ela vale mais que o plano.</p>}
         <label className="field">
           <span>Observações</span>
           <input name="notes" value={form.notes} onChange={handleChange} maxLength={160} placeholder="Informações úteis para a ronda" />
@@ -66,7 +80,7 @@ export default function ClientFormModal({ onSave, onClose }) {
             Cancelar
           </button>
           <button type="submit" className="btn btn--primary">
-            Salvar cliente
+            {editando ? "Salvar alterações" : "Salvar cliente"}
           </button>
         </div>
       </form>
