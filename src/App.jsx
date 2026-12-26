@@ -228,7 +228,7 @@ export default function App() {
           </span>
           <div>
             <h1>SISTEMA DE RONDA</h1>
-            <p className="muted">Painel operacional • conectado ao Supabase</p>
+            <p className="muted">Painel operacional</p>
           </div>
           {/* O que: botão "Sair" no topo, alinhado à direita. Conceito: evento onClick chamando uma função do componente. Por quê: é o caminho para sair da conta e voltar ao login. */}
           <button type="button" className="btn btn--small topbar__logout" onClick={handleSignOut}>
