@@ -133,7 +133,7 @@ export default function EstrategiaPanel({ estrategia, clients, now, position, co
                   <summary>
                     Clientes do grupo ({doGrupo.length})
                   </summary>
-                  <ClientesDoGrupo clients={doGrupo} proximaId={proxima?.id} now={now} visitCountFor={visitCountFor} />
+                  <ClientesDoGrupo clients={doGrupo} proximaId={proxima?.id} now={now} visitCountFor={visitCountFor} onNavigate={onNavigate} onArrive={onArrive} onColleague={onColleague} />
                 </details>
               </div>
             );

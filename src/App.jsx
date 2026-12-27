@@ -101,7 +101,8 @@ export default function App() {
 
   // O que: lista que aparece na tela = clientes que passam na busca E no filtro.
   // Conceito: estado derivado (calculado a cada render, não guardado). Por quê: nunca fica desatualizada em relação aos dados.
-  const visibleClients = ronda.clients.filter((client) => matchesSearch(client, search) && matchesFilter(client, filter, now, ronda.visitCountFor(client), ronda.visitCountFor(client, "ronda")) && matchesGrupo(client, grupo));
+  // O que: parte de "clientesDoPlantao" (e não de ronda.clients). Por quê: "Ver todos os locais" mostra só os locais DA ESTRATÉGIA do plantão; sem estratégia, clientesDoPlantao já é a lista inteira.
+  const visibleClients = clientesDoPlantao.filter((client) => matchesSearch(client, search) && matchesFilter(client, filter, now, ronda.visitCountFor(client), ronda.visitCountFor(client, "ronda")) && matchesGrupo(client, grupo));
 
   // O que: coordenadas dos endereços, descobertas em segundo plano enquanto há plantão ou disparo em aberto. Conceito: Hook que devolve { pontos, buscando, erro }.
   // Por quê: "mais perto por bairro" e "clientes perto do disparo" precisam de coordenadas; descobrindo antes, a resposta aparece na hora. Os disparos vão PRIMEIRO na fila (são urgentes).
@@ -293,7 +294,7 @@ export default function App() {
         {estrategiaAtiva && (
           <p className="banner">
             {verTodos
-              ? "Mostrando todos os locais, fora da estratégia."
+              ? `Mostrando os cards dos ${clientesDoPlantao.length} locais do plantão.`
               : `Plantão: ${nomeDaEstrategia(estrategia)} (${clientesDoPlantao.length} locais). Os cards dos clientes ficam em "Ver todos os locais".`}{" "}
             <button type="button" className="link-button" onClick={() => setVerTodos(!verTodos)}>
               {verTodos ? "Voltar ao plantão" : "Ver todos os locais"}
@@ -307,7 +308,7 @@ export default function App() {
             <div className="list-head">
               <div>
                 <h3>Clientes do roteiro</h3>
-                <p className="muted">{ronda.clients.length} locais • sincronizados com a sua conta.</p>
+                <p className="muted">{clientesDoPlantao.length} locais • sincronizados com a sua conta.</p>
               </div>
               <ClientFilters search={search} onSearchChange={setSearch} filter={filter} onFilterChange={setFilter} grupo={grupo} onGrupoChange={setGrupo} grupoOptions={GRUPO_OPTIONS} />
             </div>
