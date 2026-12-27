@@ -1727,6 +1727,66 @@ select:focus-visible {
   padding-top: 8px;
 }
 
+/* Bloco de um grupo na Estratégia: a linha de resumo (.rota-grupo) mais a lista dos clientes do grupo logo abaixo. */
+.rota-grupo-bloco {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* Lista "Clientes do grupo": abre e fecha com um toque (<details>), sem animação para não pesar no celular. */
+.grupo-clientes > summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-size: 0.8rem;
+  font-weight: 700;
+  padding: 4px 0;
+}
+
+.grupo-clientes__lista {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.grupo-clientes__linha {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  background: rgba(3, 7, 18, 0.55);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+/* A próxima parada fica com a borda na cor de destaque, para o olho achar de relance. */
+.grupo-clientes__linha--proxima {
+  border-color: var(--accent);
+}
+
+.grupo-clientes__nome {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.grupo-clientes__endereco {
+  display: block;
+  width: 100%;
+  font-size: 0.8rem;
+}
+
+/* Selo "▶ Próxima": na cor de destaque do app. */
+.badge--proxima {
+  color: var(--accent);
+  border-color: rgba(56, 189, 248, 0.5);
+  background: rgba(56, 189, 248, 0.12);
+}
+
 .badge--grupo {
   color: var(--violet);
   border-color: rgba(167, 139, 250, 0.3);

@@ -4,6 +4,7 @@ import { ESTRATEGIA_OPTIONS } from "../constants";
 import { concluidoHoje, esperandoProximaVolta, faltaTexto, grupoDoCliente, precisaVisitaHoje, voltasQueFaltam } from "../utils/clientRules";
 import { labelDoGrupo, nomeDaEstrategia } from "../utils/estrategia";
 import { openFullRoute, toFullAddress, toOrigin } from "../utils/maps";
+import ClientesDoGrupo from "./ClientesDoGrupo";
 import ParadaDoPlantao from "./ParadaDoPlantao";
 import RoteiroPorBairro from "./RoteiroPorBairro";
 
@@ -110,19 +111,30 @@ export default function EstrategiaPanel({ estrategia, clients, now, position, co
             // O que: "concluído" só conta quem terminou TODAS as passagens e não precisa mais de visita hoje. Por quê: o semanal que ainda deve visita é pendente, não concluído.
             const feitos = doGrupo.filter((client) => concluidoHoje(client, contar(client), contarNaRonda(client))).length;
             return (
-              <div key={valor} className="rota-grupo">
-                <div>
-                  <strong>
-                    {indice + 1}º • {labelDoGrupo(valor)}
-                  </strong>
-                  <p className="muted">
-                    {feitos} de {doGrupo.length} {doGrupo.length === 1 ? "concluído" : "concluídos"} • {faltam.length} {modoRetorno ? "para retornar" : faltam.length === 1 ? "pendente" : "pendentes"}
-                  </p>
+              // O que: um bloco por grupo = a linha de resumo + a lista dos clientes do grupo. Conceito: elemento que agrupa (a "key" fica no elemento de fora do .map). Por quê: a lista fica logo abaixo do grupo a que pertence.
+              <div key={valor} className="rota-grupo-bloco">
+                <div className="rota-grupo">
+                  <div>
+                    <strong>
+                      {indice + 1}º • {labelDoGrupo(valor)}
+                    </strong>
+                    <p className="muted">
+                      {feitos} de {doGrupo.length} {doGrupo.length === 1 ? "concluído" : "concluídos"} • {faltam.length} {modoRetorno ? "para retornar" : faltam.length === 1 ? "pendente" : "pendentes"}
+                    </p>
+                  </div>
+                  {/* O que: abre a rota SÓ deste grupo (os pendentes). "otimizar" vem da estratégia: Google escolhe a ordem ou segue o roteiro. */}
+                  <button type="button" className="btn btn--small" disabled={faltam.length === 0} onClick={() => openFullRoute(enderecos(faltam), { optimize: estrategia.otimizar, origin })}>
+                    🗺️ Abrir rota
+                  </button>
                 </div>
-                {/* O que: abre a rota SÓ deste grupo (os pendentes). "otimizar" vem da estratégia: Google escolhe a ordem ou segue o roteiro. */}
-                <button type="button" className="btn btn--small" disabled={faltam.length === 0} onClick={() => openFullRoute(enderecos(faltam), { optimize: estrategia.otimizar, origin })}>
-                  🗺️ Abrir rota
-                </button>
+                {/* O que: todos os clientes do grupo com as voltas de cada um. Conceito: <details open> nativo do HTML — já nasce aberto e o vigilante fecha com um toque, sem estado do React.
+                    Por quê: antes só a "próxima parada" aparecia; agora o vigilante vê o grupo inteiro e quantas voltas cada cliente ainda deve. */}
+                <details className="grupo-clientes" open>
+                  <summary>
+                    Clientes do grupo ({doGrupo.length})
+                  </summary>
+                  <ClientesDoGrupo clients={doGrupo} proximaId={proxima?.id} now={now} visitCountFor={visitCountFor} />
+                </details>
               </div>
             );
           })}
