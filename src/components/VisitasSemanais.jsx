@@ -10,8 +10,9 @@ import { openFullRoute, toFullAddress, toOrigin } from "../utils/maps";
 // Props: clients = locais do plantão; visitCountFor = conta as visitas do período de um cliente; position = GPS; onNavigate / onArrive = ações dos botões.
 export default function VisitasSemanais({ clients, now, visitCountFor, position, onNavigate, onArrive }) {
   // O que: controla se a sanfona está aberta ou fechada. Conceito: booleano no estado + renderização condicional.
-  // Por quê: o Hook vem ANTES dos "return" antecipados abaixo (regra dos Hooks: sempre na mesma ordem).
-  const [aberto, setAberto] = useState(true);
+  // Por quê: começa FECHADA (false): o cabeçalho já mostra quantas visitas faltam e o prazo, e a lista só ocupa a tela quando o vigilante toca para abrir.
+  // O Hook vem ANTES dos "return" antecipados abaixo (regra dos Hooks: sempre na mesma ordem).
+  const [aberto, setAberto] = useState(false);
   const { semanais, devendo, total, prazo } = resumoSemanal(clients, visitCountFor, now);
 
   // O que: sem nenhum plano semanal na lista, não mostra nada. Conceito: retorno antecipado (early return) devolvendo null.
